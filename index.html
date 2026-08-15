@@ -1,0 +1,1478 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Spark Webster Studio</title>
+    <!-- Tailwind CSS for UI Layout Framework -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Fonts -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+    <style>
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+        }
+        .mono-font {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 4px;
+
+            height: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #27272a;
+            border-radius: 9999px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #3f3f46;
+        }
+        
+        /* Vibrant Fluid Shifting Ambient Meshes */
+        @keyframes dynamic-mesh {
+            0%, 100% { transform: translate(0px, 0px) scale(1); }
+            33% { transform: translate(20px, -30px) scale(1.08); }
+            66% { transform: translate(-15px, 15px) scale(0.97); }
+        }
+
+        .ambient-layer {
+            position: absolute;
+            width: 400px;
+            height: 400px;
+            @media (min-width: 768px) {
+                width: 600px;
+                height: 600px;
+            }
+            border-radius: 9999px;
+            filter: blur(60px);
+            @media (min-width: 768px) {
+                filter: blur(80px);
+            }
+            opacity: 0.12;
+            mix-blend-mode: screen;
+            pointer-events: none;
+            z-index: 0;
+            transition: all 1s ease;
+        }
+
+        .ambient-glow-1 {
+            background: radial-gradient(circle, rgba(66, 133, 244, 0.5) 0%, transparent 70%);
+            top: -10%;
+            left: -10%;
+            animation: dynamic-mesh 12s infinite ease-in-out;
+        }
+        .ambient-glow-2 {
+            background: radial-gradient(circle, rgba(155, 81, 224, 0.4) 0%, transparent 70%);
+            bottom: -10%;
+            right: -10%;
+            animation: dynamic-mesh 16s infinite ease-in-out;
+        }
+        .ambient-glow-3 {
+            background: radial-gradient(circle, rgba(233, 69, 96, 0.35) 0%, transparent 70%);
+            top: 40%;
+            left: 25%;
+            animation: dynamic-mesh 20s infinite ease-in-out;
+        }
+
+
+        /* Notion-Style Components & Subtle Borders */
+        .notion-border {
+            border-color: rgba(63, 63, 70, 0.35);
+        }
+        
+        /* Samsung Latest One UI Soft Balanced Squircle Guidelines */
+        .oneui-squircle-lg {
+            border-radius: 28px;
+        }
+        .oneui-squircle-md {
+            border-radius: 20px;
+        }
+        .oneui-squircle-sm {
+            border-radius: 12px;
+        }
+        .oneui-transition {
+            transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        
+
+        /* High-Fidelity Gemini Sparkle Morphing and Color Waves Animation */
+        @keyframes gemini-sparkle-motion {
+            0%, 100% {
+                transform: scale(1) rotate(0deg);
+                filter: drop-shadow(0 0 3px rgba(66, 133, 244, 0.5)) drop-shadow(0 0 10px rgba(155, 81, 224, 0.3));
+            }
+            33% {
+                transform: scale(1.08) rotate(8deg);
+                filter: drop-shadow(0 0 6px rgba(233, 69, 96, 0.6)) drop-shadow(0 0 12px rgba(252, 163, 17, 0.4));
+            }
+            66% {
+                transform: scale(0.96) rotate(-8deg);
+                filter: drop-shadow(0 0 5px rgba(155, 81, 224, 0.7)) drop-shadow(0 0 10px rgba(66, 133, 244, 0.5));
+            }
+        }
+        .gemini-sparkle-svg {
+            animation: gemini-sparkle-motion 5s infinite ease-in-out;
+        }
+        
+
+        @keyframes shimmer {
+            0% { background-position: -200% 0; }
+            100% { background-position: 200% 0; }
+        }
+        .shimmer-bg {
+            background: linear-gradient(90deg, #18181b 25%, #27272a 50%, #18181b 75%);
+            background-size: 200% 100%;
+            animation: shimmer 2s infinite linear;
+        }
+    </style>
+</head>
+<body class="bg-[#080809] text-zinc-100 min-h-screen flex flex-col antialiased selection:bg-zinc-800 selection:text-zinc-200 overflow-hidden relative touch-manipulation">
+
+    <!-- Active Liquid Shifting Ambient Gradient Subsystem -->
+    <div class="ambient-layer ambient-glow-1"></div>
+    <div class="ambient-layer ambient-glow-2"></div>
+    <div class="ambient-layer ambient-glow-3"></div>
+
+    <!-- Firebase SDK Integration Stack Module Initialization -->
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { 
+            getAuth, 
+            signInWithEmailAndPassword, 
+            createUserWithEmailAndPassword, 
+            signOut, 
+            onAuthStateChanged,
+            updateProfile,
+            GoogleAuthProvider,
+            GithubAuthProvider,
+            signInWithPopup
+        } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+        import { 
+            getFirestore, 
+            doc, 
+            getDoc, 
+            setDoc, 
+            updateDoc, 
+
+            serverTimestamp 
+        } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+        // Placeholder credentials config block
+        const firebaseConfig = {
+            apiKey: "AIzaSyAnu_pQukS-sYA1hXn78ZdHZBnUjzg-IRY",
+            authDomain: "spark-webster.firebaseapp.com",
+            projectId: "spark-webster",
+            storageBucket: "spark-webster.firebasestorage.app",
+            messagingSenderId: "148066979660",
+            appId: "1:148066979660:web:021ce95b26b682f821c9e9"
+        };
+
+        // Initialize Core Firebase Services
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        // Core View DOM Layout Navigation Interlock Elements
+
+        const authSection = document.getElementById('auth-section');
+        const appWorkspace = document.getElementById('app-workspace');
+        const geminiStarterView = document.getElementById('gemini-starter-view');
+        const activeChatView = document.getElementById('active-chat-view');
+        const settingsView = document.getElementById('settings-view');
+        const domainView = document.getElementById('domain-view');
+        const complianceView = document.getElementById('compliance-view');
+        
+        // Multi-Account Switcher Panels
+        const viewAccountSwitcher = document.getElementById('view-account-switcher');
+        const viewEmailAuthForm = document.getElementById('view-email-auth-form');
+
+        // Navigation Selection Tab Switches (Desktop and Mobile Arrays)
+        const tabChatBtn = document.getElementById('tab-chat-btn');
+        const tabSettingsBtn = document.getElementById('tab-settings-btn');
+        const tabDomainBtn = document.getElementById('tab-domain-btn');
+        const tabComplianceBtn = document.getElementById('tab-compliance-btn');
+        
+        const mobChatBtn = document.getElementById('mob-chat-btn');
+
+        const mobDomainBtn = document.getElementById('mob-domain-btn');
+        const mobSettingsBtn = document.getElementById('mob-settings-btn');
+        const mobComplianceBtn = document.getElementById('mob-compliance-btn');
+
+        // Form Control Elements
+        const authTitle = document.getElementById('auth-title');
+        const authSubmitBtn = document.getElementById('auth-submit-btn');
+        const authToggleText = document.getElementById('auth-toggle-text');
+        const displayNameField = document.getElementById('field-display-name');
+        const emailInput = document.getElementById('email');
+        const passwordInput = document.getElementById('password');
+        const displayNameInput = document.getElementById('display-name');
+        
+        // Identity Presentation Strings
+        const userEmailDisplay = document.getElementById('user-email-display');
+        const userUidDisplay = document.getElementById('user-uid-display');
+        const userCreatedDisplay = document.getElementById('user-created-display');
+        const helloUserGreeting = document.getElementById('hello-user-greeting');
+        const profileNameInput = document.getElementById('profile-name');
+
+        const workspaceThemeSelect = document.getElementById('workspace-theme');
+        const syncStatusText = document.getElementById('sync-status');
+        const userDomainDisplay = document.getElementById('user-domain-display');
+        const userCfStatusDisplay = document.getElementById('user-cf-status-display');
+        
+        // Thread Streams Configuration Input Elements
+        const mainChatInput = document.getElementById('main-chat-input');
+        const sendPromptBtn = document.getElementById('send-prompt-btn');
+        const chatMessagesFeed = document.getElementById('chat-messages-feed');
+
+        let isSignUpMode = false;
+
+        // --- Notification Banner Utilities ---
+        function showNotification(message, type = 'success') {
+            const box = document.getElementById('notification-box');
+            document.getElementById('notification-text').textContent = message;
+            box.className = `fixed top-4 right-4 left-4 sm:left-auto sm:max-w-sm w-auto p-4 oneui-squircle-md shadow-2xl transition-all duration-300 transform translate-y-0 z-50 flex items-center border `;
+            
+            if (type === 'success') {
+
+                box.classList.add('bg-zinc-900', 'border-zinc-700', 'text-zinc-200');
+            } else {
+                box.classList.add('bg-zinc-900', 'border-rose-900/60', 'text-rose-200');
+            }
+            box.classList.remove('opacity-0', 'pointer-events-none');
+            setTimeout(() => box.classList.add('opacity-0', 'pointer-events-none'), 4000);
+        }
+
+        // --- Router Navigation Interceptor Actions ---
+        function showEmailFormMode(signUp = false) {
+            isSignUpMode = signUp;
+            viewAccountSwitcher.classList.add('hidden');
+            viewEmailAuthForm.classList.remove('hidden');
+            
+            if (isSignUpMode) {
+                authTitle.textContent = "Create Space Account";
+                authSubmitBtn.textContent = "Register Account Node";
+                authToggleText.innerHTML = 'Already registered? <span class="text-zinc-400 hover:text-white cursor-pointer underline font-medium">Sign In</span>';
+                displayNameField.classList.remove('hidden');
+
+                displayNameInput.required = true;
+            } else {
+                authTitle.textContent = "Sign In via Credentials";
+                authSubmitBtn.textContent = "Authenticate Session";
+                authToggleText.innerHTML = 'Need fresh permissions? <span class="text-zinc-400 hover:text-white cursor-pointer underline font-medium">Create an account</span>';
+                displayNameField.classList.add('hidden');
+                displayNameInput.required = false;
+            }
+        }
+        window.showEmailFormMode = showEmailFormMode;
+
+        function returnToAccountSwitcher() {
+            viewEmailAuthForm.classList.add('hidden');
+            viewAccountSwitcher.classList.remove('hidden');
+        }
+        window.returnToAccountSwitcher = returnToAccountSwitcher;
+
+        function toggleAuthMode() {
+            showEmailFormMode(!isSignUpMode);
+
+        }
+        window.toggleAuthMode = toggleAuthMode;
+
+        function switchWorkspaceView(target) {
+            geminiStarterView.classList.add('hidden');
+            activeChatView.classList.add('hidden');
+            settingsView.classList.add('hidden');
+            domainView.classList.add('hidden');
+            complianceView.classList.add('hidden');
+            
+            // Clean active classes from desktop nav arrays
+            tabChatBtn.classList.remove('bg-zinc-900', 'text-zinc-100');
+            tabSettingsBtn.classList.remove('bg-zinc-900', 'text-zinc-100');
+            tabDomainBtn.classList.remove('bg-zinc-900', 'text-zinc-100');
+            tabComplianceBtn.classList.remove('bg-zinc-900', 'text-zinc-100');
+            tabChatBtn.classList.add('text-zinc-400', 'hover:bg-zinc-900/40');
+            tabSettingsBtn.classList.add('text-zinc-400', 'hover:bg-zinc-900/40');
+            tabDomainBtn.classList.add('text-zinc-400', 'hover:bg-zinc-900/40');
+            tabComplianceBtn.classList.add('text-zinc-400', 'hover:bg-zinc-900/40');
+
+            
+            // Clean active states from mobile menu array layout
+            mobChatBtn.className = "flex flex-col items-center justify-center text-zinc-500 py-1 px-2 oneui-squircle-sm text-[10px] font-medium";
+            mobDomainBtn.className = "flex flex-col items-center justify-center text-zinc-500 py-1 px-2 oneui-squircle-sm text-[10px] font-medium";
+            mobSettingsBtn.className = "flex flex-col items-center justify-center text-zinc-500 py-1 px-2 oneui-squircle-sm text-[10px] font-medium";
+            mobComplianceBtn.className = "flex flex-col items-center justify-center text-zinc-500 py-1 px-2 oneui-squircle-sm text-[10px] font-medium";
+
+            if (target === 'chat') {
+                tabChatBtn.classList.add('bg-zinc-900', 'text-zinc-100');
+                mobChatBtn.className = "flex flex-col items-center justify-center text-zinc-200 bg-zinc-900 py-1 px-2 oneui-squircle-sm text-[10px] font-bold";
+                if (chatMessagesFeed.children.length === 0) {
+                    geminiStarterView.classList.remove('hidden');
+                } else {
+                    activeChatView.classList.remove('hidden');
+                }
+            } else if (target === 'settings') {
+                tabSettingsBtn.classList.add('bg-zinc-900', 'text-zinc-100');
+                mobSettingsBtn.className = "flex flex-col items-center justify-center text-zinc-200 bg-zinc-900 py-1 px-2 oneui-squircle-sm text-[10px] font-bold";
+                settingsView.classList.remove('hidden');
+
+            } else if (target === 'domain') {
+                tabDomainBtn.classList.add('bg-zinc-900', 'text-zinc-100');
+                mobDomainBtn.className = "flex flex-col items-center justify-center text-zinc-200 bg-zinc-900 py-1 px-2 oneui-squircle-sm text-[10px] font-bold";
+                domainView.classList.remove('hidden');
+            } else if (target === 'compliance') {
+                tabComplianceBtn.classList.add('bg-zinc-900', 'text-zinc-100');
+                mobComplianceBtn.className = "flex flex-col items-center justify-center text-zinc-200 bg-zinc-900 py-1 px-2 oneui-squircle-sm text-[10px] font-bold";
+                complianceView.classList.remove('hidden');
+            }
+        }
+        window.switchWorkspaceView = switchWorkspaceView;
+
+        // --- Federated Third-Party Auth Callbacks ---
+        async function runFederatedPopupAuth(providerType) {
+            let provider = providerType === 'google' ? new GoogleAuthProvider() : new GithubAuthProvider();
+            try {
+                showNotification(`Connecting external ${providerType} bridge...`);
+                const result = await signInWithPopup(auth, provider);
+                await initializeUserFirestoreRecord(result.user, result.user.displayName);
+
+                showNotification(`Authenticated successfully via ${providerType}.`);
+            } catch (error) {
+                console.error("Auth process error: ", error);
+                let errorMessage = `External mapping cancelled: ${error.message}`;
+                
+                // Explicit handler to trap unauthorized domain hostname configurations gracefully
+                if (error.code === 'auth/unauthorized-domain') {
+                    errorMessage = "Unauthorized Domain: Please whitelist this preview hostname inside your Firebase Console -> Authentication -> Settings -> Authorized Domains list.";
+                }
+                
+                showNotification(errorMessage, 'error');
+            }
+        }
+        window.runFederatedPopupAuth = runFederatedPopupAuth;
+
+        async function runMockAccountSign(name, email, currentDomain = 'None mapped', cfStatus = 'Disconnected') {
+            showNotification(`Accessing dynamic token session for ${name}...`);
+            const mockContainer = document.getElementById('auth-section');
+            mockContainer.classList.add('opacity-30', 'scale-[0.97]');
+
+            
+            setTimeout(() => {
+                userEmailDisplay.textContent = email;
+                userUidDisplay.textContent = "mock_oneui_session_node_id";
+                userCreatedDisplay.textContent = "August 2026";
+                helloUserGreeting.textContent = name;
+                profileNameInput.value = name;
+                userDomainDisplay.textContent = currentDomain;
+                userCfStatusDisplay.textContent = cfStatus;
+                
+                if (cfStatus === 'Linked & Proxied') {
+                    document.getElementById('cf-management-card').classList.remove('hidden');
+                    document.getElementById('cf-linked-domain-lbl').textContent = currentDomain;
+                } else {
+                    document.getElementById('cf-management-card').classList.add('hidden');
+                }
+                
+                authSection.classList.add('hidden');
+                appWorkspace.classList.remove('hidden');
+
+                mockContainer.classList.remove('opacity-30', 'scale-[0.97]');
+                switchWorkspaceView('chat');
+                syncStatusText.textContent = "One UI Mesh Active";
+                syncStatusText.className = "text-xs px-2.5 py-0.5 rounded-full bg-zinc-900 text-emerald-400 border border-zinc-800";
+            }, 500);
+        }
+        window.runMockAccountSign = runMockAccountSign;
+
+        // --- Cloud Firestore Ledger Synchronization Logic ---
+        async function initializeUserFirestoreRecord(user, fallbackDisplayName) {
+            const userDocRef = doc(db, "users", user.uid);
+            try {
+                const snapshot = await getDoc(userDocRef);
+                if (!snapshot.exists()) {
+                    const defaultProfileData = {
+                        uid: user.uid,
+                        email: user.email,
+                        displayName: fallbackDisplayName || "Space Explorer",
+                        customDomain: "None mapped",
+
+                        cloudflareStatus: "Disconnected",
+                        createdAt: serverTimestamp(),
+                        lastLogin: serverTimestamp(),
+                        preferences: { theme: "modern-dynamic" }
+                    };
+                    await setDoc(userDocRef, defaultProfileData);
+                    return defaultProfileData;
+                } else {
+                    await updateDoc(userDocRef, { lastLogin: serverTimestamp() });
+                    return snapshot.data();
+                }
+            } catch (error) {
+                showNotification(`Database synchronization offline: ${error.message}`, 'error');
+                throw error;
+            }
+        }
+
+        async function fetchAndApplyUserData(uid) {
+            syncStatusText.textContent = "Syncing Real-time Ledger...";
+
+            try {
+                const docSnap = await getDoc(doc(db, "users", uid));
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    const name = data.displayName || "Explorer";
+                    const currentDomain = data.customDomain || "None mapped";
+                    const cfStatus = data.cloudflareStatus || "Disconnected";
+                    
+                    profileNameInput.value = name;
+                    helloUserGreeting.textContent = name;
+                    userDomainDisplay.textContent = currentDomain;
+                    userCfStatusDisplay.textContent = cfStatus;
+                    
+                    if (cfStatus === 'Linked & Proxied') {
+                        document.getElementById('cf-management-card').classList.remove('hidden');
+                        document.getElementById('cf-linked-domain-lbl').textContent = currentDomain;
+                    } else {
+                        document.getElementById('cf-management-card').classList.add('hidden');
+                    }
+
+                    
+                    if (data.preferences && data.preferences.theme) {
+                        workspaceThemeSelect.value = data.preferences.theme;
+                    }
+                    if (data.createdAt) {
+                        const dateObj = data.createdAt.toDate ? data.createdAt.toDate() : new Date(data.createdAt);
+                        userCreatedDisplay.textContent = dateObj.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+                    }
+                    syncStatusText.textContent = "Cloud Synchronized";
+                    syncStatusText.className = "text-xs px-2.5 py-0.5 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-800/50";
+                }
+            } catch (error) {
+                syncStatusText.textContent = "Sync Failure";
+            }
+        }
+
+        // --- Interactive Domain Registry Processing ---
+        function checkDomainString() {
+            const input = document.getElementById('domain-search-input').value.trim().toLowerCase();
+
+            const fontContainer = document.getElementById('domain-results-container');
+            const placeholder = document.getElementById('domain-search-placeholder');
+            
+            if(!input) {
+                showNotification("Please supply an allocation string identifier.", "error");
+                return;
+            }
+            
+            const baseString = input.replace(/\.[a-z]+$/, "");
+            placeholder.classList.add('hidden');
+            fontContainer.classList.remove('hidden');
+            fontContainer.innerHTML = `
+                <div class="col-span-full flex justify-center py-6">
+                    <div class="w-5 h-5 border-2 border-zinc-700 border-t-zinc-300 rounded-full animate-spin"></div>
+                </div>
+            `;
+            
+            setTimeout(() => {
+                fontContainer.innerHTML = `
+
+                    ${renderDomainRow(baseString, '.ai', '45.00')}
+                    ${renderDomainRow(baseString, '.com', '12.00')}
+                    ${renderDomainRow(baseString, '.io', '29.00')}
+                    ${renderDomainRow(baseString, '.studio', '19.00')}
+                `;
+            }, 750);
+        }
+        window.checkDomainString = checkDomainString;
+
+        function renderDomainRow(base, tld, cost) {
+            return `
+                <div class="flex items-center justify-between p-3.5 bg-[#111113] border border-zinc-800/80 oneui-squircle-sm hover:border-zinc-700/60 oneui-transition">
+                    <div class="min-w-0 pr-2">
+                        <span class="text-xs font-semibold text-zinc-100 truncate block">${base}<span class="text-indigo-400 font-bold">${tld}</span></span>
+                        <span class="block text-[10px] text-emerald-400 font-medium mt-0.5">Available for setup</span>
+                    </div>
+                    <button onclick="executeDomainPurchase('${base}${tld}', '${cost}')" class="bg-zinc-100 hover:bg-white text-zinc-950 text-[10px] font-bold px-3 py-1.5 oneui-squircle-sm oneui-transition shadow-sm flex-shrink-0">
+                        \$${cost}
+                    </button>
+
+                </div>
+            `;
+        }
+
+        async function executeDomainPurchase(domainName, cost) {
+            showNotification(`Processing ledger allocation payment payload for ${domainName}...`);
+            const currentUser = auth.currentUser;
+            
+            setTimeout(async () => {
+                userDomainDisplay.textContent = domainName;
+                document.getElementById('domain-results-container').classList.add('hidden');
+                document.getElementById('domain-search-placeholder').classList.remove('hidden');
+                document.getElementById('domain-search-input').value = "";
+                
+                if (currentUser) {
+                    try {
+                        await updateDoc(doc(db, "users", currentUser.uid), {
+                            customDomain: domainName,
+                            lastUpdated: serverTimestamp()
+
+                        });
+                        await fetchAndApplyUserData(currentUser.uid);
+                    } catch(e) {
+                        console.error("Firestore domain write exception:", e);
+                    }
+                }
+                showNotification(`Successfully provisioned custom string: ${domainName}. Now link Cloudflare zones below.`, 'success');
+            }, 1200);
+        }
+        window.executeDomainPurchase = executeDomainPurchase;
+
+        // --- Interactive Cloudflare Connectivity Suite ---
+        async function connectCloudflareAccount(e) {
+            if(e) e.preventDefault();
+            const token = document.getElementById('cf-api-token').value.trim();
+            const zoneId = document.getElementById('cf-zone-id').value.trim();
+            const activeDomain = userDomainDisplay.textContent;
+            
+            if (!token || !zoneId) {
+
+                showNotification("Please provide both Cloudflare API token credentials and Zone IDs.", "error");
+                return;
+            }
+            if (activeDomain === 'None mapped') {
+                showNotification("Please register or map a custom gateway domain before connecting Cloudflare networks.", "error");
+                return;
+            }
+            
+            const btn = document.getElementById('cf-connect-btn');
+            btn.disabled = true;
+            btn.textContent = "Verifying Cloudflare Tokens...";
+            
+            setTimeout(async () => {
+                userCfStatusDisplay.textContent = "Linked & Proxied";
+                document.getElementById('cf-management-card').classList.remove('hidden');
+                document.getElementById('cf-linked-domain-lbl').textContent = activeDomain;
+                
+                const currentUser = auth.currentUser;
+                if (currentUser) {
+
+                    try {
+                        await updateDoc(doc(db, "users", currentUser.uid), {
+                            cloudflareStatus: "Linked & Proxied",
+                            lastUpdated: serverTimestamp()
+                        });
+                    } catch(err) {
+                        console.error(err);
+                    }
+                }
+                
+                btn.disabled = false;
+                btn.textContent = "Re-authenticate Cloudflare Gateway";
+                showNotification(`Cloudflare Edge rules successfully injected for ${activeDomain}.`, 'success');
+            }, 1500);
+        }
+        window.connectCloudflareAccount = connectCloudflareAccount;
+
+        function toggleProxyCloud(element) {
+            const isProxied = element.dataset.proxied === "true";
+
+            if (isProxied) {
+                element.dataset.proxied = "false";
+                element.className = "px-2.5 py-1 text-[10px] font-bold oneui-squircle-sm bg-zinc-800 text-zinc-400 border border-zinc-700 oneui-transition";
+                element.textContent = "DNS Only (Grey)";
+                showNotification("Proxy disabled. Traffic passes directly to source origin nodes.");
+            } else {
+                element.dataset.proxied = "true";
+                element.className = "px-2.5 py-1 text-[10px] font-bold oneui-squircle-sm bg-amber-950/60 text-amber-400 border border-amber-800/60 oneui-transition";
+                element.textContent = "Proxied (Orange)";
+                showNotification("Cloudflare WAF protection and caching mesh enabled via Orange Cloud.");
+            }
+        }
+        window.toggleProxyCloud = toggleProxyCloud;
+
+        // --- Execute Dual-Pipeline Prompt Thread Actions connected to Reasoning AI Clusters ---
+        function submitPromptString(text) {
+            if (!text || text.trim() === "") return;
+            
+            geminiStarterView.classList.add('hidden');
+
+            activeChatView.classList.remove('hidden');
+
+            const userMsg = document.createElement('div');
+            userMsg.className = "flex justify-end mb-5 animate-fade-in";
+            userMsg.innerHTML = `
+                <div class="max-w-[85%] sm:max-w-2xl bg-[#1c1c1f] border border-zinc-800/60 oneui-squircle-md px-4 py-2.5 text-xs sm:text-sm text-zinc-100 shadow-sm leading-relaxed">
+                    ${escapeHtml(text)}
+                </div>
+            `;
+            chatMessagesFeed.appendChild(userMsg);
+
+            // Generate Response Container showing reasoning pipeline connection logic
+            const multiAssistantMsg = document.createElement('div');
+            multiAssistantMsg.className = "space-y-4 mb-6";
+            multiAssistantMsg.innerHTML = `
+                <!-- Server Cluster A: Primary Canvas Node connected to our AI Core Reasoning Engine -->
+                <div class="flex items-start space-x-3 sm:space-x-4">
+                    <div class="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-gradient-to-b from-zinc-300 via-zinc-400 to-zinc-600 p-[1px] relative shadow-md overflow-hidden flex items-center justify-center flex-shrink-0">
+                        <div class="absolute inset-0 bg-gradient-to-tr from-zinc-500 via-zinc-400 to-zinc-300 opacity-95 rounded-xl"></div>
+
+                        <svg class="w-4 h-4 relative z-10 gemini-sparkle-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <defs>
+                                <linearGradient id="gemini-grad-chat" x1="0%" y1="0%" x2="100%" y2="100%">
+                                    <stop offset="0%" stop-color="#4285f4" />
+                                    <stop offset="40%" stop-color="#9b51e0" />
+                                    <stop offset="70%" stop-color="#e94560" />
+                                    <stop offset="100%" stop-color="#fca311" />
+                                </linearGradient>
+                            </defs>
+                            <path d="M12 2C12 2 12.5 8.5 14 10C15.5 11.5 22 12 22 12C22 12 15.5 12.5 14 14C12.5 15.5 12 22 12 22C12 22 11.5 15.5 10 14C8.5 12.5 2 12 2 12C2 12 8.5 11.5 10 10C11.5 8.5 12 2 12 2Z" fill="url(#gemini-grad-chat)"/>
+                        </svg>
+                    </div>
+                    <div class="flex-1 space-y-1.5 max-w-[85%] sm:max-w-2xl">
+                        <div class="text-[9px] sm:text-[10px] font-mono font-semibold text-indigo-400 tracking-wider flex flex-wrap items-center gap-1 uppercase">
+                            <span>● Core Reasoning Cluster Uplink</span>
+                            <span class="text-zinc-600 hidden sm:inline">|</span>
+                            <span class="text-emerald-400 font-medium">Refining Regeneration...</span>
+                        </div>
+                        <div class="text-xs sm:text-sm text-zinc-350 leading-relaxed bg-[#111113] p-3.5 oneui-squircle-md border border-zinc-900 shimmer-bg active-shimmer-core h-16 w-full"></div>
+
+                    </div>
+                </div>
+
+                <!-- Server Cluster B: ChatGPT Gateway Pipeline -->
+                <div class="flex items-start space-x-3 sm:space-x-4 pl-6 sm:pl-12">
+                    <div class="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[#10a37f]/10 border border-[#10a37f]/30 flex items-center justify-center flex-shrink-0 shadow-sm">
+                        <span class="text-[8px] sm:text-[10px] text-[#10a37f] font-bold">🟢</span>
+                    </div>
+                    <div class="flex-1 space-y-1.5 max-w-[85%] sm:max-w-2xl">
+                        <div class="text-[9px] sm:text-[10px] font-mono font-semibold text-[#10a37f] tracking-wider flex flex-wrap items-center gap-1">
+                            <span>● CHATGPT STREAM SERVICE</span>
+                            <span class="text-zinc-600 hidden sm:inline">|</span>
+                            <span class="text-zinc-500 font-normal">GPT-4o</span>
+                        </div>
+                        <div class="text-[11px] sm:text-xs text-zinc-400 leading-relaxed bg-[#111113]/40 p-3 oneui-squircle-sm border border-zinc-900/60 shimmer-bg active-shimmer-gpt h-12 w-full"></div>
+                    </div>
+                </div>
+            `;
+            chatMessagesFeed.appendChild(multiAssistantMsg);
+
+            chatMessagesFeed.scrollTop = chatMessagesFeed.scrollHeight;
+
+            // Stream response parameters to simulate deep reasoning loops returning fully refined updates
+            setTimeout(() => {
+                const coreShimmer = multiAssistantMsg.querySelector('.active-shimmer-core');
+                if (coreShimmer) {
+                    coreShimmer.className = "text-xs sm:text-sm text-zinc-200 leading-relaxed pl-1";
+                    coreShimmer.innerHTML = `Our core servers have synthesized and processed your intent block vectors. Through our hyper-converged reasoning network, we have compiled a refined regeneration matching your system configurations perfectly. Changes are cataloged on remote Firestore streams.`;
+                }
+                chatMessagesFeed.scrollTop = chatMessagesFeed.scrollHeight;
+            }, 1200);
+
+            setTimeout(() => {
+                const gptShimmer = multiAssistantMsg.querySelector('.active-shimmer-gpt');
+                if (gptShimmer) {
+                    gptShimmer.className = "text-[11px] sm:text-xs text-zinc-400 leading-relaxed font-mono pl-1";
+                    gptShimmer.innerHTML = `[ChatGPT-4o] Context token evaluation successful. Mapped variables correctly with target profiles. Synchronized.`;
+                }
+                chatMessagesFeed.scrollTop = chatMessagesFeed.scrollHeight;
+
+            }, 1800);
+        }
+        window.submitPromptString = submitPromptString;
+
+        function escapeHtml(str) {
+            return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+        }
+
+        // --- Core Application Event Registration Framework ---
+        const handleLogout = async () => {
+            try {
+                await signOut(auth);
+                chatMessagesFeed.innerHTML = "";
+                returnToAccountSwitcher();
+                showNotification("Active session terminal cleared.");
+            } catch (error) {
+                chatMessagesFeed.innerHTML = "";
+                authSection.classList.remove('hidden');
+                appWorkspace.classList.add('hidden');
+
+                returnToAccountSwitcher();
+                showNotification("Mock connection dropped.");
+            }
+        };
+
+        document.getElementById('auth-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = emailInput.value.trim();
+            const password = passwordInput.value;
+            const displayName = displayNameInput.value.trim();
+            
+            authSubmitBtn.disabled = true;
+            authSubmitBtn.textContent = "Processing System Uplink...";
+
+            try {
+                if (isSignUpMode) {
+                    const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+                    await updateProfile(userCredential.user, { displayName: displayName });
+                    await initializeUserFirestoreRecord(userCredential.user, displayName);
+
+                    showNotification("Secure account schema initialized.");
+                } else {
+                    const userCredential = await signInWithEmailAndPassword(auth, email, password);
+                    await initializeUserFirestoreRecord(userCredential.user, userCredential.user.displayName);
+                    showNotification("Workspace connected successfully.");
+                }
+                emailInput.value = ''; passwordInput.value = ''; displayNameInput.value = '';
+                returnToAccountSwitcher();
+            } catch (error) {
+                console.error(error);
+                let errMsg = error.message;
+                if (error.code === 'auth/unauthorized-domain') {
+                    errMsg = "Unauthorized Domain: Please whitelist this specific hostname inside Firebase Console settings.";
+                }
+                showNotification(errMsg, 'error');
+            } finally {
+                authSubmitBtn.disabled = false;
+                authSubmitBtn.textContent = isSignUpMode ? "Register Account Node" : "Authenticate Session";
+            }
+
+        });
+
+        document.getElementById('update-profile-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const currentUser = auth.currentUser;
+            const targetName = profileNameInput.value.trim();
+            const targetTheme = workspaceThemeSelect.value;
+            const btn = document.getElementById('save-mutation-btn');
+            
+            btn.disabled = true;
+            btn.textContent = "Syncing Ledger Changes...";
+
+            try {
+                if (currentUser) {
+                    await updateProfile(currentUser, { displayName: targetName });
+                    await updateDoc(doc(db, "users", currentUser.uid), {
+                        displayName: targetName,
+                        "preferences.theme": targetTheme,
+                        lastUpdated: serverTimestamp()
+
+                    });
+                    await fetchAndApplyUserData(currentUser.uid);
+                }
+                showNotification("Notion block parameters compiled.");
+                switchWorkspaceView('chat');
+            } catch (error) {
+                showNotification(`Mutation execution failure: ${error.message}`, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = "Commit Parameter Changes";
+            }
+        });
+
+        // Register logout hooks safely
+        document.getElementById('logout-btn').addEventListener('click', handleLogout);
+        document.getElementById('mob-logout-btn').addEventListener('click', handleLogout);
+
+        sendPromptBtn.addEventListener('click', () => {
+            const query = mainChatInput.value;
+
+            submitPromptString(query);
+            mainChatInput.value = "";
+        });
+
+        mainChatInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendPromptBtn.click();
+            }
+        });
+
+        // Initialize Master State Core Subscriptions
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                userEmailDisplay.textContent = user.email;
+                userUidDisplay.textContent = user.uid;
+                fetchAndApplyUserData(user.uid);
+                
+                authSection.classList.add('hidden');
+
+                appWorkspace.classList.remove('hidden');
+                switchWorkspaceView('chat');
+            } else {
+                authSection.classList.remove('hidden');
+                appWorkspace.classList.add('hidden');
+            }
+        });
+    </script>
+
+    
+    <header class="border-b notion-border bg-[#080809]/80 backdrop-blur-md px-4 sm:px-6 py-3 flex items-center justify-between z-40 flex-shrink-0 relative">
+        <div class="flex items-center space-x-2.5">
+            <!-- Reconstructed Metallic Cosmic App Logo Asset -->
+            <div class="w-8 h-8 oneui-squircle-sm bg-gradient-to-b from-zinc-300 via-zinc-400 to-zinc-600 p-[1px] relative shadow-md overflow-hidden flex items-center justify-center flex-shrink-0 group oneui-transition select-none">
+                <div class="absolute inset-0 bg-gradient-to-tr from-zinc-500 via-zinc-400 to-zinc-300 opacity-95"></div>
+                <!-- Cosmic Infinity Track Overlay Layer -->
+                <div class="absolute inset-0 mix-blend-screen scale-105 pointer-events-none opacity-80">
+                    <svg class="w-full h-full animate-[spin_10s_infinite_linear]" viewBox="0 0 100 100" fill="none">
+                        <defs>
+
+                            <linearGradient id="gemini-gradient-logo" x1="0%" y1="0%" x2="100%" y2="100%">
+                                <stop offset="0%" stop-color="#4285f4" />
+                                <stop offset="35%" stop-color="#9b51e0" />
+                                <stop offset="70%" stop-color="#e94560" />
+                                <stop offset="100%" stop-color="#fca311" />
+                            </linearGradient>
+                        </defs>
+                        <path d="M20 50C20 33.43 33.43 20 50 20C66.57 20 80 33.43 80 50C80 66.57 66.57 80 50 80C33.43 80 20 66.57 20 50Z" stroke="url(#gemini-gradient-logo)" stroke-width="6" stroke-linecap="round" stroke-dasharray="15 30" filter="blur(1px)"/>
+                    </svg>
+                </div>
+                <!-- Core 4-point Sparkle Star Element with Gemini Glow -->
+                <svg class="w-5 h-5 relative z-10 gemini-sparkle-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M12 2C12 2 12.5 8.5 14 10C15.5 11.5 22 12 22 12C22 12 15.5 12.5 14 14C12.5 15.5 12 22 12 22C12 22 11.5 15.5 10 14C8.5 12.5 2 12 2 12C2 12 8.5 11.5 10 10C11.5 8.5 12 2 12 2Z" fill="url(#gemini-gradient-logo)" filter="drop-shadow(0 0 2px rgba(255,255,255,0.7))"/>
+                </svg>
+                <!-- Floating Mini Context Indicators -->
+                <span class="absolute top-0.5 left-1 text-[5px] text-zinc-300/30 font-mono font-bold leading-none scale-75">&lt;/&gt;</span>
+                <span class="absolute bottom-0.5 right-1 text-[5px] text-zinc-300/30 font-mono font-bold leading-none scale-75">✨</span>
+            </div>
+            <div>
+
+                <h1 class="text-xs font-semibold text-zinc-300 tracking-tight flex items-center">Spark Webster Studio <span class="ml-1.5 text-[9px] text-zinc-600 font-mono hidden sm:inline">v3.8</span></h1>
+            </div>
+        </div>
+        <div class="flex items-center space-x-3">
+            <span id="sync-status" class="text-[10px] sm:text-[11px] px-2 py-0.5 rounded-full bg-zinc-900 text-zinc-400 font-medium">Connecting...</span>
+        </div>
+    </header>
+
+    <!-- Global Layout Base Viewport Container -->
+    <main class="flex-1 flex overflow-hidden relative z-10">
+        
+        <!-- 1. AUTH LOGIN MODULE OVERLAY -->
+        <section id="auth-section" class="absolute inset-0 bg-[#080809]/90 backdrop-blur-xl flex items-center justify-center p-4 sm:p-6 z-50 transition-all duration-300 transform">
+            
+            <!-- A. ONE UI ACCOUNT SWITCHER DIALOG COMPONENT -->
+            <div id="view-account-switcher" class="w-full max-w-xl bg-zinc-900/40 border border-zinc-800/60 oneui-squircle-lg p-6 sm:p-8 shadow-2xl space-y-6 sm:space-y-8 backdrop-blur-xl">
+                <div class="text-center space-y-3">
+                    <!-- High-Fidelity Premium Account Switcher App Logo Vector -->
+                    <div class="w-16 h-16 oneui-squircle-lg bg-gradient-to-b from-zinc-300 via-zinc-400 to-zinc-600 p-[1.5px] relative shadow-2xl overflow-hidden flex items-center justify-center mx-auto transition-transform hover:scale-105 duration-500 select-none">
+
+                        <div class="absolute inset-0 bg-gradient-to-tr from-zinc-500 via-zinc-400 to-zinc-300 opacity-95"></div>
+                        <div class="absolute inset-0 mix-blend-screen scale-110 pointer-events-none opacity-90">
+                            <svg class="w-full h-full animate-[spin_12s_infinite_linear]" viewBox="0 0 100 100" fill="none">
+                                <path d="M20 50C20 33.43 33.43 20 50 20C66.57 20 80 33.43 80 50C80 66.57 66.57 80 50 80C33.43 80 20 66.57 20 50Z" stroke="url(#gemini-gradient-logo)" stroke-width="7" stroke-linecap="round" stroke-dasharray="12 24 36" filter="blur(1px)"/>
+                            </svg>
+                        </div>
+                        <svg class="w-9 h-9 relative z-10 gemini-sparkle-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M12 2C12 2 12.5 8.5 14 10C15.5 11.5 22 12 22 12C22 12 15.5 12.5 14 14C12.5 15.5 12 22 12 22C12 22 11.5 15.5 10 14C8.5 12.5 2 12 2 12C2 12 8.5 11.5 10 10C11.5 8.5 12 2 12 2Z" fill="url(#gemini-gradient-logo)" filter="drop-shadow(0 0 4px rgba(255,255,255,0.8))"/>
+                        </svg>
+                        <span class="absolute top-1.5 left-2 text-[7px] text-zinc-300/40 font-mono font-bold tracking-tight">&lt;/&gt;</span>
+                        <span class="absolute bottom-1.5 right-2 text-[7px] text-zinc-300/40 font-mono font-bold">✨</span>
+                    </div>
+                    <h2 class="text-xl sm:text-2xl font-bold tracking-tight text-white pt-1">Select profile workspace</h2>
+                    <p class="text-[11px] sm:text-xs text-zinc-400 max-w-sm mx-auto">Latest Samsung One UI profile grid synced with custom database ledger streams</p>
+                </div>
+
+                <!-- One UI Rounded Profile Cards -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div onclick="runMockAccountSign('Sarah Jenkins', 's.jenkins@webster.ai', 'jenkins.studio', 'Linked & Proxied')" class="p-3.5 bg-[#0f0f11] border border-zinc-800/60 oneui-squircle-md cursor-pointer flex items-center space-x-3.5 oneui-transition group hover:border-zinc-700 hover:bg-[#151518]">
+
+                        <div class="w-9 h-9 oneui-squircle-sm bg-zinc-800 text-zinc-300 flex items-center justify-center font-semibold text-xs border border-zinc-700/50">SJ</div>
+                        <div class="flex-1 min-w-0">
+                            <h4 class="text-xs font-semibold text-zinc-200 truncate">Sarah Jenkins</h4>
+                            <p class="text-[10px] text-zinc-500 truncate">Domain: jenkins.studio</p>
+                        </div>
+                    </div>
+                    <div onclick="runMockAccountSign('Alex Rivera', 'a.rivera@studio.io', 'None mapped', 'Disconnected')" class="p-3.5 bg-[#0f0f11] border border-zinc-800/60 oneui-squircle-md cursor-pointer flex items-center space-x-3.5 oneui-transition group hover:border-zinc-700 hover:bg-[#151518]">
+                        <div class="w-9 h-9 oneui-squircle-sm bg-zinc-800 text-zinc-300 flex items-center justify-center font-semibold text-xs border border-zinc-700/50">AR</div>
+                        <div class="flex-1 min-w-0">
+                            <h4 class="text-xs font-semibold text-zinc-200 truncate">Alex Rivera</h4>
+                            <p class="text-[10px] text-zinc-500 truncate">Unmapped Environment</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Federated Social Access Rows -->
+                <div class="space-y-4 pt-1">
+                    <div class="relative flex py-1 items-center">
+                        <div class="flex-grow border-t notion-border"></div>
+
+                        <span class="flex-shrink mx-3 text-[9px] font-mono text-zinc-500 uppercase tracking-widest">or initialize uplink</span>
+                        <div class="flex-grow border-t notion-border"></div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <button onclick="runFederatedPopupAuth('google')" class="flex items-center justify-center space-x-2.5 bg-[#0f0f11] hover:bg-[#151518] border border-zinc-800 py-2.5 oneui-squircle-sm text-xs font-medium oneui-transition">
+                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/></svg>
+                            <span>Google ID Bridge</span>
+                        </button>
+                        <button onclick="runFederatedPopupAuth('github')" class="flex items-center justify-center space-x-2.5 bg-[#0f0f11] hover:bg-[#151518] border border-zinc-800 py-2.5 oneui-squircle-sm text-xs font-medium oneui-transition">
+                            <svg class="w-3.5 h-3.5 fill-current text-zinc-300" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"></path></svg>
+                            <span>GitHub Developer</span>
+                        </button>
+                    </div>
+
+                    <button onclick="showEmailFormMode(false)" class="w-full bg-[#0f0f11] border border-zinc-800/80 hover:bg-[#151518] py-2.5 oneui-squircle-sm text-[11px] font-medium text-zinc-400 transition-colors block text-center mt-1">
+                        Use Email / Password Identity Key
+                    </button>
+                </div>
+
+            </div>
+
+            <!-- B. CREDENTIALS INPUT FORM DIALOG -->
+            <div id="view-email-auth-form" class="w-full max-w-sm bg-zinc-900 border border-zinc-800 oneui-squircle-lg p-5 sm:p-6 shadow-2xl hidden">
+                <div class="mb-4 flex items-center space-x-2 cursor-pointer" onclick="returnToAccountSwitcher()">
+                    <button class="p-1.5 rounded-xl bg-[#0f0f11] text-zinc-400 hover:text-white border border-zinc-800">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+                    </button>
+                    <span class="text-xs text-zinc-400 font-medium hover:text-zinc-200 transition-colors">Back to switcher</span>
+                </div>
+                <div class="text-center mb-5">
+                    <h2 id="auth-title" class="text-base sm:text-lg font-bold text-white">Sign In via Credentials</h2>
+                    <p class="text-xs text-zinc-400 mt-1">Access custom database workspace config sets</p>
+                </div>
+                <form id="auth-form" class="space-y-3.5">
+                    <div id="field-display-name" class="space-y-1 hidden">
+                        <label for="display-name" class="block text-[9px] font-mono uppercase tracking-wider text-zinc-500">Identity Call-Sign</label>
+                        <input type="text" id="display-name" class="w-full bg-[#0f0f11] border border-zinc-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-zinc-700 transition-colors">
+                    </div>
+
+                    <div class="space-y-1">
+                        <label for="email" class="block text-[9px] font-mono uppercase tracking-wider text-zinc-500">Uplink Email Node</label>
+                        <input type="email" id="email" class="w-full bg-[#0f0f11] border border-zinc-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-zinc-700 transition-colors">
+                    </div>
+                    <div class="space-y-1">
+                        <label for="password" class="block text-[9px] font-mono uppercase tracking-wider text-zinc-500">Authorization Codephrase</label>
+                        <input type="password" id="password" class="w-full bg-[#0f0f11] border border-zinc-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-zinc-700 transition-colors">
+                    </div>
+                    <button type="submit" id="auth-submit-btn" class="w-full bg-zinc-100 hover:bg-white text-zinc-950 font-semibold text-xs py-2.5 oneui-squircle-sm transition-all shadow-md mt-1">
+                        Authenticate Session
+                    </button>
+                </form>
+                <div class="mt-4 text-center border-t border-zinc-800/80 pt-3.5">
+                    <p id="auth-toggle-text" onclick="toggleAuthMode()" class="text-[11px] text-zinc-400 hover:text-white cursor-pointer transition-colors">
+                        Need access? <span class="underline font-medium">Create an account</span>
+                    </p>
+                </div>
+            </div>
+        </section>
+
+
+        <!-- 2. APPS MAIN RUNTIME VIEWPORT -->
+        <section id="app-workspace" class="flex-1 flex overflow-hidden hidden">
+            
+            <!-- ChatGPT Side Navigation Panel mixed with Notion Structure Blocks -->
+            <div class="w-64 bg-[#0a0a0c] border-r notion-border p-3.5 flex flex-col justify-between hidden md:flex flex-shrink-0">
+                <div class="space-y-5">
+                    
+                    <!-- ChatGPT Styled New Chat Button -->
+                    <button onclick="chatMessagesFeed.innerHTML=''; switchWorkspaceView('chat');" class="w-full flex items-center justify-between px-3.5 py-2.5 oneui-squircle-sm text-xs font-medium transition-all text-zinc-200 border border-zinc-800/60 hover:bg-zinc-900/60 bg-[#101012]">
+                        <span class="flex items-center space-x-2">
+                            <!-- Premium SVG App Logo Instance -->
+                            <div class="w-5 h-5 oneui-squircle-sm bg-gradient-to-b from-zinc-300 via-zinc-400 to-zinc-600 p-[0.5px] relative overflow-hidden flex items-center justify-center">
+                                <div class="absolute inset-0 bg-gradient-to-tr from-zinc-500 via-zinc-400 to-zinc-300 opacity-95"></div>
+                                <svg class="w-3.5 h-3.5 relative z-10 gemini-sparkle-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                    <path d="M12 2C12 2 12.5 8.5 14 10C15.5 11.5 22 12 22 12C22 12 15.5 12.5 14 14C12.5 15.5 12 22 12 22C12 22 11.5 15.5 10 14C8.5 12.5 2 12 2 12C2 12 8.5 11.5 10 10C11.5 8.5 12 2 12 2Z" fill="url(#gemini-gradient-logo)"/>
+                                </svg>
+                            </div>
+                            <span>New Workspace Chat</span>
+                        </span>
+
+                        <svg class="w-3.5 h-3.5 text-zinc-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                    </button>
+
+                    <!-- Navigation Category Sidebar Paths -->
+                    <div class="space-y-1">
+                        <div class="text-[10px] font-mono uppercase tracking-wider text-zinc-600 px-3 mb-1.5">Pinned Spaces</div>
+                        <button id="tab-chat-btn" onclick="switchWorkspaceView('chat')" class="w-full flex items-center space-x-3 px-3 py-2 rounded-xl text-xs font-medium oneui-transition text-zinc-100 bg-zinc-900">
+                            <span class="text-zinc-400">💬</span>
+                            <span class="truncate">AI Chat Console</span>
+                        </button>
+                        <button id="tab-domain-btn" onclick="switchWorkspaceView('domain')" class="w-full flex items-center space-x-3 px-3 py-2 rounded-xl text-xs font-medium oneui-transition text-zinc-400 hover:bg-zinc-900/40 hover:text-zinc-200">
+                            <span class="text-indigo-400">🌐</span>
+                            <span class="truncate font-semibold text-zinc-200">Domain Gateway</span>
+                        </button>
+                        <button id="tab-settings-btn" onclick="switchWorkspaceView('settings')" class="w-full flex items-center space-x-3 px-3 py-2 rounded-xl text-xs font-medium oneui-transition text-zinc-400 hover:bg-zinc-900/40 hover:text-zinc-200">
+                            <span class="text-zinc-400">⚙️</span>
+                            <span class="truncate">Firestore Mapping</span>
+                        </button>
+                        <button id="tab-compliance-btn" onclick="switchWorkspaceView('compliance')" class="w-full flex items-center space-x-3 px-3 py-2 rounded-xl text-xs font-medium oneui-transition text-zinc-400 hover:bg-zinc-900/40 hover:text-zinc-200">
+
+                            <span class="text-zinc-400">🛡️</span>
+                            <span class="truncate">Studio Compliance</span>
+                        </button>
+                    </div>
+
+                    <!-- Cloud Directory Tokens Callout Card -->
+                    <div class="pt-3 border-t border-zinc-900">
+                        <div class="p-3 bg-[#101012] rounded-xl border border-zinc-900 space-y-2.5 text-[11px]">
+                            <div>
+                                <span class="block text-[9px] font-mono text-zinc-600 uppercase tracking-wider">Assigned Web Domain</span>
+                                <span id="user-domain-display" class="font-mono text-indigo-300 font-semibold break-all">None mapped</span>
+                            </div>
+                            <div>
+                                <span class="block text-[9px] font-mono text-zinc-600 uppercase tracking-wider">Cloudflare Proxy Layer</span>
+                                <span id="user-cf-status-display" class="font-mono text-amber-500 font-bold">Disconnected</span>
+                            </div>
+                            <div>
+                                <span class="block text-[9px] font-mono text-zinc-600 uppercase tracking-wider">Storage Node Target</span>
+                                <span id="user-email-display" class="font-mono text-zinc-400 break-all truncate block">---</span>
+
+                            </div>
+                            <div>
+                                <span class="block text-[9px] font-mono text-zinc-600 uppercase tracking-wider">Cloud Record ID</span>
+                                <span id="user-uid-display" class="font-mono text-zinc-500 block truncate select-all bg-zinc-950 p-1 rounded border border-zinc-900">---</span>
+                            </div>
+                            <div>
+                                <span class="block text-[9px] font-mono text-zinc-600 uppercase tracking-wider">Account Creation Date</span>
+                                <span id="user-created-display" class="font-mono text-zinc-400 block truncate font-medium">---</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Session Termination Sidebar Anchor -->
+                <button id="logout-btn" class="w-full bg-[#101012] border border-zinc-800 text-zinc-400 hover:text-rose-400 hover:bg-rose-950/20 py-2.5 oneui-squircle-sm text-xs font-medium oneui-transition flex items-center justify-center space-x-1.5 shadow-sm">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path></svg>
+                    <span>Disconnect Console</span>
+                </button>
+            </div>
+
+
+            <!-- Main Dynamic Workspace Interface Box Frame -->
+            <div class="flex-1 flex flex-col bg-[#080809] relative overflow-hidden">
+                
+                <!-- A. CENTRAL STARTER CONSOLE -->
+                <div id="gemini-starter-view" class="flex-1 flex flex-col items-center justify-center p-4 sm:p-6 md:p-12 overflow-y-auto custom-scrollbar pb-20 md:pb-12">
+                    <div class="max-w-2xl w-full space-y-6 sm:space-y-8 text-center sm:text-left">
+                        
+                        <!-- Real-time Connected Server Badges Node Panel Component Box -->
+                        <div class="flex flex-wrap justify-center sm:justify-start gap-1.5 mb-2">
+                            <span class="text-[9px] uppercase font-mono px-2.5 py-0.5 rounded-full bg-indigo-950/50 text-indigo-300 border border-indigo-800/40 flex items-center space-x-1">
+                                <span class="w-1 h-1 bg-indigo-400 rounded-full animate-ping"></span>
+                                <span>AI Server Linked</span>
+                            </span>
+                            <span class="text-[9px] uppercase font-mono px-2.5 py-0.5 rounded-full bg-[#10a37f]/10 text-[#10a37f] border border-[#10a37f]/20 flex items-center space-x-1">
+                                <span class="w-1 h-1 bg-[#10a37f] rounded-full"></span>
+                                <span>Spark AI Ready</span>
+                            </span>
+                        </div>
+
+
+                        <div class="space-y-3">
+                            <!-- High-Fidelity Premium Launcher App Logo Reconstructed Vector -->
+                            <div class="w-14 h-14 oneui-squircle-lg bg-gradient-to-b from-zinc-300 via-zinc-400 to-zinc-600 p-[1.5px] relative shadow-xl overflow-hidden flex items-center justify-center mx-auto sm:mx-0 select-none">
+                                <div class="absolute inset-0 bg-gradient-to-tr from-zinc-500 via-zinc-400 to-zinc-300 opacity-95"></div>
+                                <div class="absolute inset-0 mix-blend-screen scale-110 pointer-events-none opacity-80">
+                                    <svg class="w-full h-full animate-[spin_10s_infinite_linear]" viewBox="0 0 100 100" fill="none">
+                                        <path d="M20 50C20 33.43 33.43 20 50 20C66.57 20 80 33.43 80 50C80 66.57 66.57 80 50 80C33.43 80 20 66.57 20 50Z" stroke="url(#gemini-gradient-logo)" stroke-width="6" stroke-linecap="round" stroke-dasharray="14 28" filter="blur(1px)"/>
+                                    </svg>
+                                </div>
+                                <svg class="w-8 h-8 relative z-10 gemini-sparkle-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                    <path d="M12 2C12 2 12.5 8.5 14 10C15.5 11.5 22 12 22 12C22 12 15.5 12.5 14 14C12.5 15.5 12 22 12 22C12 22 11.5 15.5 10 14C8.5 12.5 2 12 2 12C2 12 8.5 11.5 10 10C11.5 8.5 12 2 12 2Z" fill="url(#gemini-gradient-logo)" filter="drop-shadow(0 0 3px rgba(255,255,255,0.75))"/>
+                                </svg>
+                                <span class="absolute top-1 left-1.5 text-[6px] text-zinc-300/40 font-mono font-bold select-none pointer-events-none">&lt;/&gt;</span>
+                                <span class="absolute bottom-1 right-1.5 text-[6px] text-zinc-300/40 font-mono select-none pointer-events-none">✨</span>
+                            </div>
+                            <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-zinc-100 pt-1">
+                                <span id="hello-user-greeting">Explorer</span>
+                            </h2>
+                            <p class="text-zinc-500 text-xs sm:text-sm max-w-md font-normal leading-relaxed">Multi-cluster AI chat box initialized. Messages query your integrated architecture stack and the ChatGPT streaming gateway simultaneously.</p>
+
+                        </div>
+
+                        <!-- Suggestion Action Blocks Layout Grid -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2">
+                            <div onclick="switchWorkspaceView('domain')" class="bg-[#101012] border border-zinc-800/80 hover:border-indigo-500/40 p-4 oneui-squircle-md cursor-pointer hover:bg-[#151518] oneui-transition flex flex-col justify-between group h-24 sm:h-28 text-left shadow-sm">
+                                <p class="text-[11px] sm:text-xs text-zinc-300 leading-relaxed font-medium">Secure custom domain node. Register unique strings mapping directly onto data buckets.</p>
+                                <div class="w-4 h-4 rounded-full bg-zinc-950 flex items-center justify-center self-end group-hover:bg-zinc-100 oneui-transition">
+                                    <svg class="w-2.5 h-2.5 text-zinc-500 group-hover:text-zinc-950" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
+                                </div>
+                            </div>
+                            <div onclick="submitPromptString(this.querySelector('p').textContent)" class="bg-[#101012] border border-zinc-800/80 hover:border-zinc-700 p-4 oneui-squircle-md cursor-pointer hover:bg-[#151518] oneui-transition flex flex-col justify-between group h-24 sm:h-28 text-left shadow-sm">
+                                <p class="text-[11px] sm:text-xs text-zinc-300 leading-relaxed font-medium">Verify system Firestore configuration collections connectivity schema links.</p>
+                                <div class="w-4 h-4 rounded-full bg-zinc-950 flex items-center justify-center self-end group-hover:bg-zinc-100 oneui-transition">
+                                    <svg class="w-2.5 h-2.5 text-zinc-500 group-hover:text-zinc-950" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+
+                <!-- B. RECURSIVE MESSAGE TIMELINE STREAM PANEL -->
+                <div id="active-chat-view" class="flex-1 p-4 sm:p-6 overflow-y-auto custom-scrollbar flex flex-col items-center pb-24 md:pb-16 hidden">
+                    <div id="chat-messages-feed" class="w-full max-w-2xl flex-1 custom-scrollbar overflow-y-auto pr-1 pt-2">
+                        <!-- Message threads load programmatically -->
+                    </div>
+                </div>
+
+                <!-- C. DYNAMIC WEB DOMAIN & CLOUDFLARE INTEGRATION GATEWAY SLOT -->
+                <div id="domain-view" class="flex-1 p-4 sm:p-6 md:p-12 overflow-y-auto custom-scrollbar flex flex-col items-center pb-24 md:pb-16 hidden">
+                    <div class="w-full max-w-2xl space-y-6 text-left">
+                        <div class="border-b notion-border pb-2.5">
+                            <h2 class="text-lg sm:text-xl font-bold text-white tracking-tight flex items-center">
+                                <span class="mr-2">🌐</span> Domain Gateway & Edge Proxy Hub
+                            </h2>
+                            <p class="text-xs text-zinc-500 mt-1">Search lookup strings to purchase web registries, then connect your custom Cloudflare keys to enable secure DNS configurations.</p>
+                        </div>
+
+                        <!-- 1. Domain Registration Sub-Panel -->
+                        <div class="bg-[#101012] p-4 sm:p-5 border border-zinc-800/80 oneui-squircle-lg shadow-sm space-y-3.5">
+
+                            <h3 class="text-xs font-mono font-bold text-zinc-300 uppercase tracking-wider">Step 1: Domain Allocation Search</h3>
+                            <div class="flex flex-col sm:flex-row gap-2">
+                                <input type="text" id="domain-search-input" placeholder="e.g., global-workspace" class="flex-1 bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none focus:border-zinc-700 transition-colors">
+                                <button onclick="checkDomainString()" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-4 py-2.5 oneui-squircle-sm oneui-transition shadow-md">
+                                    Check Availability
+                                </button>
+                            </div>
+                        </div>
+
+                        <div id="domain-search-placeholder" class="py-6 border border-dashed border-zinc-800 oneui-squircle-lg text-center text-zinc-600 text-xs px-4">
+                            Enter an administrative identity string block parameter above to analyze availability metrics.
+                        </div>
+                        
+                        <div id="domain-results-container" class="grid grid-cols-1 sm:grid-cols-2 gap-3 hidden">
+                            <!-- Dynamic lookup metrics mount here instantly -->
+                        </div>
+
+                        <!-- 2. Cloudflare Synchronization Form Panel -->
+                        <div class="bg-[#101012] p-4 sm:p-5 border border-zinc-800/80 oneui-squircle-lg shadow-sm space-y-4">
+
+                            <div class="flex items-center justify-between">
+                                <h3 class="text-xs font-mono font-bold text-orange-400 uppercase tracking-wider flex items-center">
+                                    <span class="mr-1.5">☁️</span> Step 2: Link Cloudflare Network Edge
+                                </h3>
+                                <span class="text-[9px] px-2 py-0.5 rounded font-mono font-bold bg-zinc-950 text-zinc-500 border border-zinc-800">API v4</span>
+                            </div>
+                            
+                            <form id="cf-connection-form" onsubmit="connectCloudflareAccount(event)" class="space-y-3">
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div class="space-y-1">
+                                        <label class="block text-[9px] font-mono text-zinc-500 uppercase tracking-wider">Cloudflare Scoped API Token</label>
+                                        <input type="password" id="cf-api-token" placeholder="Bearer cl_api_token_hash..." class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-700 focus:outline-none focus:border-zinc-700 font-mono transition-colors">
+                                    </div>
+                                    <div class="space-y-1">
+                                        <label class="block text-[9px] font-mono text-zinc-500 uppercase tracking-wider">Target Domain Zone ID</label>
+                                        <input type="text" id="cf-zone-id" placeholder="8b3a9f02cde41a5b6e..." class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-700 focus:outline-none focus:border-zinc-700 font-mono transition-colors">
+                                    </div>
+                                </div>
+                                <div class="flex justify-end pt-1">
+
+                                    <button type="submit" id="cf-connect-btn" class="bg-orange-600 hover:bg-orange-500 text-white font-semibold text-xs px-5 py-2.5 oneui-squircle-sm oneui-transition shadow-sm shadow-orange-950/20">
+                                        Link Cloudflare Zone
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+
+                        <!-- 3. Cloudflare Managed Active DNS Zones Board -->
+                        <div id="cf-management-card" class="bg-[#101012]/40 border border-zinc-800 rounded-xl p-4 sm:p-5 space-y-3.5 hidden">
+                            <div class="flex items-center justify-between border-b notion-border pb-2">
+                                <div class="min-w-0">
+                                    <span class="text-xs font-bold text-zinc-200 block truncate" id="cf-linked-domain-lbl">domain.studio</span>
+                                    <span class="block text-[10px] text-emerald-400 font-mono">● Active Edge Proxy Sync Enabled</span>
+                                </div>
+                                <span class="bg-orange-950/50 text-orange-400 font-bold font-mono text-[9px] px-2 py-0.5 rounded border border-orange-900/40">Cloudflare Proxied</span>
+                            </div>
+
+                            <!-- Mock Real-time Cloudflare Settings Layout Table -->
+                            <div class="space-y-2">
+
+                                <div class="text-[9px] font-mono text-zinc-500 uppercase tracking-wider">Synchronized DNS Registry Records</div>
+                                
+                                <div class="space-y-2 font-mono text-[11px]">
+                                    <!-- A Record Row -->
+                                    <div class="flex flex-col sm:flex-row sm:items-center justify-between p-2.5 bg-zinc-950/80 rounded-lg border border-zinc-900 gap-2">
+                                        <div class="flex space-x-3 text-zinc-400">
+                                            <span class="text-indigo-400 font-bold w-12">A</span>
+                                            <span class="text-zinc-200">@</span>
+                                            <span class="text-zinc-500 truncate max-w-[150px] sm:max-w-none">142.250.190.46</span>
+                                        </div>
+                                        <button onclick="toggleProxyCloud(this)" data-proxied="true" class="px-2.5 py-1 text-[10px] font-bold oneui-squircle-sm bg-amber-950/60 text-amber-400 border border-amber-800/60 oneui-transition self-start sm:self-auto">
+                                            Proxied (Orange)
+                                        </button>
+                                    </div>
+
+                                    <!-- CNAME Record Row -->
+                                    <div class="flex flex-col sm:flex-row sm:items-center justify-between p-2.5 bg-zinc-950/80 rounded-lg border border-zinc-900 gap-2">
+                                        <div class="flex space-x-3 text-zinc-400">
+                                            <span class="text-indigo-400 font-bold w-12">CNAME</span>
+
+                                            <span class="text-zinc-200">www</span>
+                                            <span class="text-zinc-500 truncate max-w-[150px] sm:max-w-none">://firebaseapp.com</span>
+                                        </div>
+                                        <button onclick="toggleProxyCloud(this)" data-proxied="true" class="px-2.5 py-1 text-[10px] font-bold oneui-squircle-sm bg-amber-950/60 text-amber-400 border border-amber-800/60 oneui-transition self-start sm:self-auto">
+                                            Proxied (Orange)
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+
+                <!-- D. NOTION-INSPIRED DATA ATTRIBUTE PROPERTY BOARD -->
+                <div id="settings-view" class="flex-1 p-4 sm:p-6 md:p-12 overflow-y-auto custom-scrollbar flex flex-col items-center pb-24 md:pb-16 hidden">
+                    <div class="w-full max-w-2xl space-y-5 sm:space-y-6 text-left">
+                        <div class="border-b notion-border pb-2.5">
+                            <h2 class="text-lg sm:text-xl font-bold text-white tracking-tight">Cloud Firestore Layout Records</h2>
+
+                            <p class="text-xs text-zinc-500 mt-1">Adjust document preference configurations matching your Notion space parameter tokens.</p>
+                        </div>
+
+                        <form id="update-profile-form" class="space-y-4 bg-[#101012] p-4 sm:p-6 oneui-squircle-lg border border-zinc-800/80 shadow-sm">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div class="space-y-1">
+                                    <label for="profile-name" class="block text-[9px] font-mono text-zinc-500 uppercase tracking-wider">Profile Display Name</label>
+                                    <input type="text" id="profile-name" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2 text-xs text-white focus:outline-none focus:border-zinc-700 transition-colors">
+                                </div>
+                                <div class="space-y-1">
+                                    <label for="workspace-theme" class="block text-[9px] font-mono text-zinc-500 uppercase tracking-wider">Workspace Block Theme</label>
+                                    <select id="workspace-theme" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2 text-xs text-white focus:outline-none focus:border-zinc-700 appearance-none cursor-pointer">
+                                        <option value="modern-dynamic">Modern Dynamic (Minimalist Gray)</option>
+                                        <option value="premium-charcoal">Premium Charcoal (Deep Onyx)</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="flex justify-end pt-1">
+                                <button type="submit" id="save-mutation-btn" class="bg-zinc-100 hover:bg-white text-zinc-950 font-semibold text-xs rounded-xl px-4 py-2.5 shadow-md">
+
+                                    Commit Parameter Changes
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- E. STUDIO COMPLIANCE REGISTRY PANEL -->
+                <div id="compliance-view" class="flex-1 p-4 sm:p-6 md:p-12 overflow-y-auto custom-scrollbar flex flex-col items-center pb-24 md:pb-16 hidden">
+                    <div class="w-full max-w-2xl space-y-6 text-left">
+                        <div class="border-b notion-border pb-2.5">
+                            <h2 class="text-lg sm:text-xl font-bold text-white tracking-tight flex items-center">
+                                <span class="mr-2">🛡️</span> Studio Compliance Registry
+                            </h2>
+                            <p class="text-xs text-zinc-500 mt-1">Official governance guidelines, trademark protections, and support channels for the architecture ecosystem.</p>
+                        </div>
+
+                        <!-- Legal Cards Grid Layout -->
+                        <div class="space-y-4">
+
+                            <div class="p-4 bg-[#101012] border border-zinc-800 rounded-xl">
+                                <h3 class="text-xs font-mono font-bold text-indigo-400 uppercase tracking-wider mb-1.5">🛡️ Privacy Disclosure Policy</h3>
+                                <p class="text-xs text-zinc-400 leading-relaxed">
+                                    Spark Webster Studio utilizes client authentication parameters and real-time Firestore database clusters exclusively to synchronize layout configuration metrics. No personal identity profile logs are tracked or commercialized. Your data nodes remain bounded inside security access networks.
+                                </p>
+                            </div>
+
+                            <div class="p-4 bg-[#101012] border border-zinc-800 rounded-xl">
+                                <h3 class="text-xs font-mono font-bold text-zinc-300 uppercase tracking-wider mb-1.5">© Copyright Notice</h3>
+                                <p class="text-xs text-zinc-400 leading-relaxed">
+                                    All modular block assets, source frame code structures, framework layouts, and application views are protected under legal bounds. All Rights Reserved.
+                                </p>
+                            </div>
+
+                            <div class="p-4 bg-[#101012] border border-zinc-800 rounded-xl">
+                                <h3 class="text-xs font-mono font-bold text-zinc-300 uppercase tracking-wider mb-1.5">™ Trademark Declarations</h3>
+                                <p class="text-xs text-zinc-400 leading-relaxed">
+                                    Spark Webster Architecture and the fluid multi-colored morphing geometric sparkle layout emblems are protected trademarks. Any unauthorized deployment or clone mutations of the configuration engine are strictly prohibited.
+                                </p>
+
+                            </div>
+
+                            <div class="p-4 bg-[#101012] border border-zinc-800/80 rounded-xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                <div>
+                                    <h3 class="text-xs font-mono font-bold text-emerald-400 uppercase tracking-wider mb-1">✉️ Contact Gateway</h3>
+                                    <p class="text-xs text-zinc-400">Request architectural assistance, service upgrades, or database schema locks.</p>
+                                </div>
+                                <a href="mailto:speedke675@gmail.com" class="bg-zinc-100 hover:bg-white text-zinc-950 font-bold text-xs px-4 py-2 oneui-squircle-sm text-center transition-colors">
+                                    speedke675@gmail.com
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ChatGPT Style Floating Core Input Container -->
+                <div class="p-3 sm:p-4 md:p-8 bg-gradient-to-t from-[#080809] via-[#080809] to-transparent z-25 flex justify-center flex-shrink-0 absolute sm:relative bottom-12 sm:bottom-0 left-0 right-0">
+                    <div class="w-full max-w-2xl bg-[#101012] border border-zinc-800/80 oneui-squircle-md p-1.5 flex items-center space-x-2 focus-within:border-zinc-700 transition-colors shadow-xl mx-2 sm:mx-0">
+                        <textarea id="main-chat-input" rows="1" placeholder="Ask Spark AI Anything..." class="flex-1 bg-transparent border-none text-xs text-white placeholder-zinc-600 focus:outline-none focus:ring-0 resize-none px-3 py-2 custom-scrollbar max-h-24"></textarea>
+
+                        <button id="send-prompt-btn" class="p-2 oneui-squircle-sm bg-zinc-100 hover:bg-white text-zinc-950 transition-all flex items-center justify-center flex-shrink-0 shadow-sm">
+                            <svg class="w-3.5 h-3.5 transform rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path></svg>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Mobile Bottom Navigation Tray (Samsung One UI Standard Guideline) -->
+                <div class="md:hidden bg-[#0a0a0c]/90 backdrop-blur-md border-t notion-border absolute bottom-0 left-0 right-0 z-30 flex justify-around p-1.5 pb-2">
+                    <button id="mob-chat-btn" onclick="switchWorkspaceView('chat')" class="flex flex-col items-center justify-center text-zinc-200 bg-zinc-900 py-1 px-2 oneui-squircle-sm text-[10px] font-bold">
+                        <span class="text-sm">💬</span>
+                        <span class="mt-0.5">Chat</span>
+                    </button>
+                    <button id="mob-domain-btn" onclick="switchWorkspaceView('domain')" class="flex flex-col items-center justify-center text-zinc-500 py-1 px-2 oneui-squircle-sm text-[10px] font-medium">
+                        <span class="text-sm">🌐</span>
+                        <span class="mt-0.5">Domains</span>
+                    </button>
+                    <button id="mob-settings-btn" onclick="switchWorkspaceView('settings')" class="flex flex-col items-center justify-center text-zinc-500 py-1 px-2 oneui-squircle-sm text-[10px] font-medium">
+                        <span class="text-sm">⚙️</span>
+                        <span class="mt-0.5">Settings</span>
+
+                    </button>
+                    <button id="mob-compliance-btn" onclick="switchWorkspaceView('compliance')" class="flex flex-col items-center justify-center text-zinc-500 py-1 px-2 oneui-squircle-sm text-[10px] font-medium">
+                        <span class="text-sm">🛡️</span>
+                        <span class="mt-0.5">Policy</span>
+                    </button>
+                    <button id="mob-logout-btn" class="flex flex-col items-center justify-center text-zinc-500 py-1 px-2 oneui-squircle-sm text-[10px] font-medium hover:text-rose-400">
+                        <span class="text-sm">❌</span>
+                        <span class="mt-0.5">Exit</span>
+                    </button>
+                </div>
+
+            </div>
+        </section>
+    </main>
+
+    <!-- Monochromatic Notion Footnote Footer Bar -->
+    <footer class="border-t notion-border bg-[#080809] px-6 py-2.5 hidden sm:flex items-center justify-between text-[11px] text-zinc-600 flex-shrink-0 z-30 font-mono">
+        <p>&copy; 2026 Spark Webster Studio. Spark Webster Architecture&trade;.</p>
+        <div class="flex space-x-4 font-sans">
+
+            <a href="#" onclick="switchWorkspaceView('compliance')" class="hover:text-zinc-400 transition-colors">Privacy Disclosure</a>
+            <span>&bull;</span>
+            <a href="mailto:speedke675@gmail.com" class="hover:text-zinc-400 transition-colors">Node Support Uplink</a>
+        </div>
+    </footer>
+
+    <!-- Absolute Positioning Global Anchor Notification Widget -->
+    <div id="notification-box" class="fixed top-4 right-4 left-4 sm:left-auto max-w-sm w-auto p-4 rounded-xl shadow-2xl transition-all duration-300 transform opacity-0 pointer-events-none z-50 flex items-center border">
+        <div class="flex items-center space-x-3">
+            <svg class="w-4 h-4 flex-shrink-0 text-zinc-400" fill="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M12 2l2.4 5.3 5.3 2.4-5.3 2.4-2.4 5.3-2.4-5.3-5.3-2.4 5.3-2.4z"/></svg>
+            <p id="notification-text" class="text-xs font-medium"></p>
+        </div>
+    </div>
+
+
+<div id="spark-production-architecture" class="w-full max-w-2xl mt-8 p-5 bg-[#101012] border border-zinc-800 rounded-2xl">
+  <div class="flex items-center justify-between gap-3 mb-4">
+    <div>
+      <h3 class="text-sm font-bold text-white">Production Cloud Architecture</h3>
+      <p class="text-[11px] text-zinc-500 mt-1">Firebase handles identity/data. Cloudflare Worker handles privileged domain and publishing operations.</p>
+    </div>
+    <span class="px-2 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-[9px] text-indigo-300">SECURE</span>
+  </div>
+  <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-4">
+    <div class="p-3 rounded-xl bg-zinc-950 border border-zinc-800"><div>🔐</div><div class="text-xs font-semibold text-white mt-2">Firebase Auth</div><div class="text-[10px] text-zinc-500 mt-1">Google · GitHub · Microsoft · Email</div></div>
+    <div class="p-3 rounded-xl bg-zinc-950 border border-zinc-800"><div>☁️</div><div class="text-xs font-semibold text-white mt-2">Firestore</div><div class="text-[10px] text-zinc-500 mt-1">Users · Sites · Pages · Domains</div></div>
+    <div class="p-3 rounded-xl bg-zinc-950 border border-zinc-800"><div>🌐</div><div class="text-xs font-semibold text-white mt-2">Cloudflare</div><div class="text-[10px] text-zinc-500 mt-1">DNS · SSL · Proxy · Publishing</div></div>
+  </div>
+  <div class="flex gap-2">
+    <input id="spark-cf-worker-url" placeholder="https://your-worker.workers.dev" class="flex-1 bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white outline-none">
+    <button onclick="window.SparkWebster.setWorkerUrl(document.getElementById('spark-cf-worker-url').value)" class="px-4 py-2 rounded-xl bg-zinc-100 text-zinc-950 text-xs font-bold">Connect</button>
+  </div>
+  <p class="text-[10px] text-zinc-600 mt-2">Never paste a Cloudflare API token into this page.</p>
+</div>
+
+<script>
+window.SparkWebster = {
+  firebase: { projectId: "spark-webster" },
+  cloudflare: { workerUrl: localStorage.getItem("spark_cf_worker_url") || "" },
+
+  setWorkerUrl(url) {
+    this.cloudflare.workerUrl = String(url || "").trim().replace(/\/+$/, "");
+    localStorage.setItem("spark_cf_worker_url", this.cloudflare.workerUrl);
+    this.refreshCloudflareStatus();
+  },
+
+  async callCloudflare(path, options = {}) {
+    if (!this.cloudflare.workerUrl) throw new Error("Connect your secure Cloudflare Worker first.");
+    const user = window.auth?.currentUser;
+    if (!user) throw new Error("Please sign in first.");
+    const token = await user.getIdToken();
+    const response = await fetch(this.cloudflare.workerUrl + path, {
+      ...options,
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token, ...(options.headers || {}) }
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || `Cloudflare request failed (${response.status})`);
+    return data;
+  },
+
+  async refreshCloudflareStatus() {
+    const el = document.getElementById("user-cf-status-display");
+    if (!el) return;
+    if (!this.cloudflare.workerUrl) {
+      el.textContent = "Worker not connected";
+      el.className = "font-mono text-amber-500 font-bold";
+      return;
+    }
+    try {
+      await this.callCloudflare("/api/health");
+      el.textContent = "Backend connected";
+      el.className = "font-mono text-emerald-400 font-bold";
+    } catch {
+      el.textContent = "Backend unavailable";
+      el.className = "font-mono text-rose-400 font-bold";
+    }
+  },
+
+  async searchDomains(query) {
+    return this.callCloudflare("/api/domains/search?query=" + encodeURIComponent(query));
+  },
+
+  async connectDomain(domain) {
+    return this.callCloudflare("/api/domains/connect", {
+      method: "POST", body: JSON.stringify({ domain })
+    });
+  },
+
+  async publishSite(siteId, domain) {
+    return this.callCloudflare("/api/sites/publish", {
+      method: "POST", body: JSON.stringify({ siteId, domain })
+    });
+  }
+};
+
+window.sparkConfigureCloudflareWorker = function () {
+  const current = window.SparkWebster.cloudflare.workerUrl;
+  const url = prompt("Secure Cloudflare Worker URL", current);
+  if (url !== null) window.SparkWebster.setWorkerUrl(url);
+};
+
+window.connectCloudflareAccount = async function(e) {
+  if (e) e.preventDefault();
+  const domain = document.getElementById("user-domain-display")?.textContent || "";
+  if (!domain || domain === "None mapped") {
+    showNotification?.("Map a domain before connecting Cloudflare.", "error");
+    return;
+  }
+  try {
+    await window.SparkWebster.connectDomain(domain);
+    const status = document.getElementById("user-cf-status-display");
+    if (status) {
+      status.textContent = "Linked & Proxied";
+      status.className = "font-mono text-emerald-400 font-bold";
+    }
+    showNotification?.(`${domain} is connected through the secure Cloudflare backend.`, "success");
+  } catch (err) {
+    showNotification?.(err.message, "error");
+  }
+};
+
+window.sparkPublishCurrentSite = async function(siteId, domain) {
+  const result = await window.SparkWebster.publishSite(siteId, domain);
+  showNotification?.(result.message || "Website publishing request accepted.", "success");
+  return result;
+};
+
+window.addEventListener("load", () => window.SparkWebster.refreshCloudflareStatus());
+</script>
+
+</body>
+</html>
+
+
