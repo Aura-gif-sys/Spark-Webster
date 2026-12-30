@@ -199,6 +199,18 @@ export default {
       if (/https?:\/\//i.test(message) || /https?:\/\//i.test(String(body.name || ""))) {
         return json({error:"Links are not allowed in submissions."},400,cors);
       }
+      // Optional Turnstile verification.
+      const tsSecret = (env && env.TURNSTILE_SECRET) || "";
+      if (tsSecret && body.turnstileToken) {
+        try {
+          const fd = new FormData();
+          fd.append("secret", tsSecret);
+          fd.append("response", String(body.turnstileToken));
+          const tsRes = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {method:"POST", body: fd});
+          const tsData = await tsRes.json().catch(()=>({}));
+          if (!tsData || !tsData.success) return json({error:"Spam check failed."},400,cors);
+        } catch {}
+      }
       const siteId = String(body.siteId || "site").slice(0, 80);
       const key = "subm:" + siteId + ":" + Date.now() + ":" + Math.random().toString(36).slice(2, 8);
       const record = {
@@ -212,6 +224,23 @@ export default {
       try {
         if (env && env.SUBMISSIONS) await env.SUBMISSIONS.put(key, JSON.stringify(record));
       } catch (e) {}
+      // Optional email alert via Resend.
+      const resendKey = (env && env.RESEND_API_KEY) || "";
+      const ownerEmail = (env && env.OWNER_EMAIL) || "";
+      if (resendKey && ownerEmail) {
+        try {
+          await fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: {"Authorization": "Bearer " + resendKey, "Content-Type": "application/json"},
+            body: JSON.stringify({
+              from: "Webster <onboarding@resend.dev>",
+              to: [ownerEmail],
+              subject: "New form submission on " + siteId,
+              html: "<p><b>Name:</b> " + record.name + "</p><p><b>Email:</b> " + record.email + "</p><p><b>Message:</b> " + record.message + "</p>"
+            })
+          });
+        } catch {}
+      }
       return json({ok:true,message:"Thanks. Your message was received."},200,cors);
     }
 
