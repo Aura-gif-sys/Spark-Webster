@@ -1673,6 +1673,7 @@
                                             <option value="portfolio">Portfolio</option>
                                             <option value="restaurant">Restaurant</option>
                                             <option value="agency">Agency</option>
+                                            <option value="kinetix">Kinetix (motion starter)</option>
                                         </select>
                                         <button onclick="window.spApplyTemplate()" class="w-full mt-1.5 flex items-center justify-center gap-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-medium text-xs py-1.5 rounded-lg transition-all">Apply template</button>
                                     </div>
@@ -3249,6 +3250,16 @@ a{color:inherit}
   window.spApplyTemplate = function () {
     const sel = document.getElementById('builder-template-selector');
     const key = sel ? sel.value : '';
+    if (key === 'kinetix') {
+      spSnapshot();
+      fetch('./kinetix.html').then((r) => r.text()).then((html) => {
+        websiteState.brandName = 'Kinetix';
+        websiteState.sections = [{ id: 'kinetix', type: 'custom', visible: true, emoji: '🎬', data: { html } }];
+        renderActiveComponentManagerStack(); compileWebsitePreviewCanvas();
+        window.showCustomToastSystem?.('Template applied', 'Kinetix motion starter loaded.', 'success');
+      }).catch((e) => window.showCustomToastSystem?.('Load failed', e?.message || '', 'error'));
+      return;
+    }
     if (!key || !spTemplates[key]) { window.showCustomToastSystem?.('Pick a template', 'Choose a starter template first.', 'error'); return; }
     spSnapshot();
     const t = spTemplates[key];
@@ -3548,11 +3559,14 @@ a{color:inherit}
   setTimeout(spRenderPageSwitcher, 1000);
 
   window.spShowTemplates = function () {
-    const names = ['SaaS Landing', 'Portfolio', 'Restaurant', 'Agency', 'E-commerce'];
-    const pick = prompt('Templates:\n' + names.map((n, i) => (i + 1) + '. ' + n).join('\n') + '\n\nEnter number to apply:');
+    const keys = ['coffee', 'saas', 'portfolio', 'restaurant', 'agency', 'kinetix'];
+    const labels = ['Coffee shop', 'SaaS product', 'Portfolio', 'Restaurant', 'Agency', 'Kinetix'];
+    const pick = prompt('Templates:\n' + labels.map((n, i) => (i + 1) + '. ' + n).join('\n') + '\n\nEnter number to apply:');
     const idx = parseInt(pick, 10) - 1;
-    if (isNaN(idx) || idx < 0 || idx >= names.length) return;
-    if (typeof window.spApplyTemplate === 'function') window.spApplyTemplate(names[idx]);
+    if (isNaN(idx) || idx < 0 || idx >= keys.length) return;
+    const sel = document.getElementById('builder-template-selector');
+    if (sel) sel.value = keys[idx];
+    if (typeof window.spApplyTemplate === 'function') window.spApplyTemplate();
     else window.showCustomToastSystem?.('Templates', 'Apply not available.', 'info');
   };
 
