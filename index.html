@@ -3252,7 +3252,7 @@ a{color:inherit}
     const key = sel ? sel.value : '';
     if (key === 'kinetix') {
       spSnapshot();
-      fetch('./kinetix.html').then((r) => r.text()).then((html) => {
+      fetch('./kinetix').then((r) => r.text()).then((html) => {
         websiteState.brandName = 'Kinetix';
         websiteState.sections = [{ id: 'kinetix', type: 'custom', visible: true, emoji: '🎬', data: { html } }];
         renderActiveComponentManagerStack(); compileWebsitePreviewCanvas();
