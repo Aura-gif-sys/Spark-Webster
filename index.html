@@ -2292,9 +2292,9 @@ window.SparkWebster = {
     });
   },
 
-  async publishSite(siteId, domain) {
+  async publishSite(siteId, domain, html) {
     return this.callCloudflare("/api/sites/publish", {
-      method: "POST", body: JSON.stringify({ siteId, domain })
+      method: "POST", body: JSON.stringify({ siteId, domain, html })
     });
   },
 
@@ -2674,11 +2674,12 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!bridge?.cloudflare?.workerUrl) { toast?.('Worker URL missing', 'Save your Cloudflare Worker URL in Domain Gateway first.', 'error'); window.switchWorkspaceView('domain'); return; }
     if (!domain || domain === 'None mapped') { toast?.('No domain chosen', 'Check and pick a domain in Domain Gateway first.', 'error'); window.switchWorkspaceView('domain'); return; }
     const siteId = String(websiteState?.brandName || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'site';
+    const html = (typeof generateWebsiteRawHtmlString === 'function') ? generateWebsiteRawHtmlString() : '';
     const btn = $('builder-publish-btn');
     const label = btn ? btn.textContent : 'Publish';
     if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
     try {
-      const result = await bridge.publishSite(siteId, domain);
+      const result = await bridge.publishSite(siteId, domain, html);
       toast?.('Publish request sent', result?.message || 'The Worker accepted the publish request.', 'success');
     } catch (err) {
       toast?.('Publish failed', err?.message || 'The Worker did not accept the request.', 'error');
@@ -3220,25 +3221,37 @@ a{color:inherit}
     window.showCustomToastSystem?.('Listening', 'Speak now.', 'info');
   };
 
-  /* ---------- 10i. SEO + performance budget in exported sites ---------- */
-  // Patch generateWebsiteRawHtmlString to include twitter cards, canonical, robots, and perf hint.
-  const _origGen = window.generateWebsiteRawHtmlString;
-  if (typeof _origGen === 'function') {
+  /* ---------- 10i. SEO + performance budget + contact form in exported sites ---------- */
+  // Single wrapper around the base generator: applies SEO tags and appends a contact block.
+  const _baseGen = window.generateWebsiteRawHtmlString;
+  if (typeof _baseGen === 'function') {
     window.generateWebsiteRawHtmlString = function () {
-      let html = _origGen.apply(this, arguments);
-      const extra = '<meta name="twitter:card" content="summary_large_image">\n'
+      let html = _baseGen.apply(this, arguments);
+      // SEO tags
+      const seo = '<meta name="twitter:card" content="summary_large_image">\n'
         + '<meta name="robots" content="index, follow">\n'
         + '<link rel="canonical" href="./">\n';
-      html = html.replace('</head>', extra + '</head>');
-      // perf budget warning in console if heavy
+      html = html.replace('</head>', seo + '</head>');
+      // perf budget warning
       try { if (html.length > 120000) console.warn('Webster: exported page is heavy (' + Math.round(html.length / 1024) + ' KB).'); } catch (e) {}
+      // contact block
+      const contactSec = (websiteState.sections || []).find((s) => s.type === 'contact' && s.visible);
+      if (contactSec) {
+        const d = contactSec.data || {};
+        const esc = (v) => window.sparkEsc ? window.sparkEsc(v) : v;
+        const block = '<section class="section" id="contact"><div class="wrap"><div class="kicker" data-reveal>Contact</div>'
+          + '<h2 class="section-title" data-reveal>' + esc(d.title || 'Get in touch') + '</h2>'
+          + '<form onsubmit="event.preventDefault();fetch(\'' + (window.SparkWebster?.cloudflare?.workerUrl || '') + '/api/forms/submit\',{method:\'POST\',headers:{\'Content-Type\':\'application/json\'},body:JSON.stringify({siteId:' + JSON.stringify(String(websiteState.brandName||'site').toLowerCase().replace(/[^a-z0-9]+/g,'-')) + ',name:this.name.value,email:this.email.value,message:this.message.value})}).then(()=>alert(\'Sent!\')).catch(()=>alert(\'Failed\'));" style="max-width:520px;display:grid;gap:12px">'
+          + '<input name="name" placeholder="Name" required style="padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)">'
+          + '<input name="email" type="email" placeholder="Email" required style="padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)">'
+          + '<textarea name="message" placeholder="Message" rows="4" style="padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)"></textarea>'
+          + '<button class="btn" type="submit">Send</button></form></div></section>';
+        html = html.replace('</body>', block + '</body>');
+      }
       return html;
     };
   }
 
-  /* ---------- 10j. Contact form in exported sites ---------- */
-  // Add a contact section renderer by patching generateWebsiteRawHtmlString output is complex;
-  // instead, append a contact section block to websiteState on demand via a helper.
   window.spAddContactSection = function () {
     if (websiteState.sections.find((s) => s.id === 'contact')) { window.showCustomToastSystem?.('Already there', 'Contact section exists.', 'info'); return; }
     websiteState.sections.splice(websiteState.sections.length - 1, 0, {
@@ -3248,26 +3261,6 @@ a{color:inherit}
     renderActiveComponentManagerStack();
     compileWebsitePreviewCanvas();
     window.showCustomToastSystem?.('Contact added', 'A contact form block was added.', 'success');
-  };
-  // Render contact sections in exported HTML: patch the generator.
-  const _origGen2 = window.generateWebsiteRawHtmlString;
-  window.generateWebsiteRawHtmlString = function () {
-    // temporarily inject rendering by post-processing the generated HTML is not possible for new section type,
-    // so instead we rely on the base generator ignoring unknown types; append a contact block manually.
-    let html = _origGen2.apply(this, arguments);
-    const contactSec = (websiteState.sections || []).find((s) => s.type === 'contact' && s.visible);
-    if (contactSec) {
-      const d = contactSec.data || {};
-      const block = '<section class="section" id="contact"><div class="wrap"><div class="kicker" data-reveal>Contact</div>'
-        + '<h2 class="section-title" data-reveal>' + (window.sparkEsc ? window.sparkEsc(d.title || 'Get in touch') : d.title) + '</h2>'
-        + '<form onsubmit="event.preventDefault();fetch(\'' + (window.SparkWebster?.cloudflare?.workerUrl || '') + '/api/forms/submit\',{method:\'POST\',headers:{\'Content-Type\':\'application/json\'},body:JSON.stringify({siteId:' + JSON.stringify(String(websiteState.brandName||'site').toLowerCase().replace(/[^a-z0-9]+/g,'-')) + ',name:this.name.value,email:this.email.value,message:this.message.value})}).then(()=>alert(\'Sent!\')).catch(()=>alert(\'Failed\'));" style="max-width:520px;display:grid;gap:12px">'
-        + '<input name="name" placeholder="Name" required style="padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)">'
-        + '<input name="email" type="email" placeholder="Email" required style="padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)">'
-        + '<textarea name="message" placeholder="Message" rows="4" style="padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)"></textarea>'
-        + '<button class="btn" type="submit">Send</button></form></div></section>';
-      html = html.replace('</body>', block + '</body>');
-    }
-    return html;
   };
 
   window.spLoadSubmissions = async function () {

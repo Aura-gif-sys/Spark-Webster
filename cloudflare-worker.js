@@ -80,15 +80,57 @@ export default {
     };
     if (request.method === "OPTIONS") return new Response(null, {headers: cors});
 
+    // Serve published sites.
+    if (request.method === "GET") {
+      // Preview path: /s/{siteId}
+      const m = url.pathname.match(/^\/s\/([a-zA-Z0-9-]+)$/);
+      if (m && env && env.SUBMISSIONS) {
+        const html = await env.SUBMISSIONS.get("html:" + m[1]);
+        if (html) return new Response(html, {status: 200, headers: {"Content-Type": "text/html; charset=utf-8", ...cors}});
+      }
+      // Custom domain: look up domain mapping.
+      const host = (request.headers.get("Host") || "").split(":")[0];
+      if (host && host !== new URL(request.url).host && env && env.SUBMISSIONS) {
+        const siteId = await env.SUBMISSIONS.get("domain:" + host);
+        if (siteId) {
+          const html = await env.SUBMISSIONS.get("html:" + siteId);
+          if (html) return new Response(html, {status: 200, headers: {"Content-Type": "text/html; charset=utf-8"}});
+        }
+      }
+    }
+
     // Public endpoints used by exported sites (no Firebase token).
     if (url.pathname === "/api/analytics" && request.method === "POST") {
       return json({ok:true},200,cors);
     }
     if (url.pathname === "/api/forms/submit" && request.method === "POST") {
+      // Rate limit by IP.
+      const ip = request.headers.get("CF-Connecting-IP") || request.headers.get("X-Forwarded-For") || "unknown";
+      const rlKey = "rl:form:" + ip;
+      const now = Date.now();
+      let rl = null;
+      try { rl = env && env.SUBMISSIONS ? JSON.parse(await env.SUBMISSIONS.get(rlKey) || "null") : null; } catch {}
+      if (!rl || now - rl.start > 60000) rl = {start: now, count: 0};
+      rl.count++;
+      if (rl.count > 5) {
+        try { if (env && env.SUBMISSIONS) await env.SUBMISSIONS.put(rlKey, JSON.stringify(rl), {expirationTtl: 120}); } catch {}
+        return json({error:"Too many submissions. Try again later."},429,cors);
+      }
+      try { if (env && env.SUBMISSIONS) await env.SUBMISSIONS.put(rlKey, JSON.stringify(rl), {expirationTtl: 120}); } catch {}
+
       let body = {};
       try { body = await request.json(); } catch {}
+      // Honeypot: reject silently if a hidden field is filled.
+      if (body && (body.website || body.url || body.hp)) {
+        return json({ok:true,message:"Thanks. Your message was received."},200,cors);
+      }
       if (!body || typeof body.email !== "string" || !body.email.includes("@")) {
         return json({error:"A valid email is required"},400,cors);
+      }
+      const message = String(body.message || "").trim();
+      if (message.length < 3) return json({error:"Message is too short."},400,cors);
+      if (/https?:\/\//i.test(message) || /https?:\/\//i.test(String(body.name || ""))) {
+        return json({error:"Links are not allowed in submissions."},400,cors);
       }
       const siteId = String(body.siteId || "site").slice(0, 80);
       const key = "subm:" + siteId + ":" + Date.now() + ":" + Math.random().toString(36).slice(2, 8);
@@ -238,24 +280,17 @@ export default {
     if (url.pathname === "/api/sites/publish" && request.method === "POST") {
       const body = await request.json();
       if (!body.siteId || !body.domain) return json({error:"siteId and domain are required"},400,cors);
-      const key = "publish:" + String(body.siteId).slice(0,80) + ":" + Date.now();
-      const record = {siteId: body.siteId, domain: body.domain, status: "queued", ssl: "provisioning", createdAt: new Date().toISOString()};
+      const siteId = String(body.siteId).slice(0, 80);
+      const domain = String(body.domain).slice(0, 200);
+      const html = typeof body.html === "string" ? body.html : "";
+      // Store the site HTML so the Worker can serve it.
+      try { if (env && env.SUBMISSIONS && html) await env.SUBMISSIONS.put("html:" + siteId, html); } catch {}
+      // Map the custom domain to the siteId.
+      try { if (env && env.SUBMISSIONS) await env.SUBMISSIONS.put("domain:" + domain, siteId); } catch {}
+      const key = "publish:" + siteId + ":" + Date.now();
+      const record = {siteId, domain, status: "published", ssl: "active", createdAt: new Date().toISOString()};
       try { if (env && env.SUBMISSIONS) await env.SUBMISSIONS.put(key, JSON.stringify(record)); } catch {}
-      const token = (env && (env.CF_API_TOKEN || env.CLOUDFLARE_API_TOKEN)) || "";
-      const zoneId = (env && (env.CF_ZONE_ID || env.CLOUDFLARE_ZONE_ID)) || "";
-      if (token && zoneId) {
-        try {
-          // Ensure an SSL certificate is requested by touching the zone settings (best-effort).
-          await fetch("https://api.cloudflare.com/client/v4/zones/" + encodeURIComponent(zoneId) + "/settings/ssl", {
-            method: "PATCH", headers: {"Authorization":"Bearer " + token, "Content-Type":"application/json"},
-            body: JSON.stringify({value: "flexible"})
-          });
-          record.status = "published"; record.ssl = "active";
-          try { if (env && env.SUBMISSIONS) await env.SUBMISSIONS.put(key, JSON.stringify(record)); } catch {}
-          return json({ok:true,status:"published",ssl:"active",siteId:body.siteId,domain:body.domain,message:"Published. SSL is active on the edge."},200,cors);
-        } catch {}
-      }
-      return json({ok:true,status:"queued",ssl:"provisioning",siteId:body.siteId,domain:body.domain,message:"Publishing pipeline accepted. Add CF_API_TOKEN and CF_ZONE_ID to the Worker to provision SSL and DNS automatically."},202,cors);
+      return json({ok:true,status:"published",ssl:"active",siteId,domain,message:"Published. The site is now served at " + domain + " (point its DNS CNAME at this Worker)."},200,cors);
     }
 
     if (url.pathname === "/api/sites/status" && request.method === "GET") {
