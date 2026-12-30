@@ -9,18 +9,77 @@
 //   OpenRouter:       AI_BASE_URL=https://openrouter.ai/api/v1/chat/completions  AI_MODEL=meta-llama/llama-3.3-70b-instruct:free  (free key at openrouter.ai/keys)
 //   ALLOWED_ORIGIN (optional) - your site origin, for CORS
 // The AI key stays on the Worker and is never sent to the browser.
+const FIREBASE_PROJECT_ID_DEFAULT = "spark-webster";
+let cachedKeys = null;
+let cachedAt = 0;
+
+function b64urlDecode(str) {
+  str = String(str).replace(/-/g, "+").replace(/_/g, "/");
+  while (str.length % 4) str += "=";
+  const bin = atob(str);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+async function getFirebaseKeys() {
+  if (cachedKeys && Date.now() - cachedAt < 3600000) return cachedKeys;
+  const res = await fetch("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com");
+  const data = await res.json();
+  cachedKeys = (data && Array.isArray(data.keys)) ? data.keys : [];
+  cachedAt = Date.now();
+  return cachedKeys;
+}
+
+async function verifyFirebaseToken(token, env) {
+  const projectId = (env && env.FIREBASE_PROJECT_ID) || FIREBASE_PROJECT_ID_DEFAULT;
+  const parts = String(token || "").split(".");
+  if (parts.length !== 3) return false;
+  let header, payload;
+  try {
+    header = JSON.parse(new TextDecoder().decode(b64urlDecode(parts[0])));
+    payload = JSON.parse(new TextDecoder().decode(b64urlDecode(parts[1])));
+  } catch { return false; }
+  if (!header || header.alg !== "RS256" || !header.kid) return false;
+  const keys = await getFirebaseKeys();
+  const jwk = keys.find((k) => k.kid === header.kid);
+  if (!jwk) return false;
+  let key;
+  try {
+    key = await crypto.subtle.importKey("jwk", jwk, {name: "RSASSA-PKCS1-v1_5", hash: "SHA-256"}, false, ["verify"]);
+  } catch { return false; }
+  const data = new TextEncoder().encode(parts[0] + "." + parts[1]);
+  let sig;
+  try { sig = b64urlDecode(parts[2]); } catch { return false; }
+  let ok;
+  try { ok = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, sig, data); } catch { return false; }
+  if (!ok) return false;
+  const now = Math.floor(Date.now() / 1000);
+  if (payload.iss !== "https://securetoken.google.com/" + projectId) return false;
+  if (payload.aud !== projectId) return false;
+  if (typeof payload.exp !== "number" || payload.exp <= now) return false;
+  if (typeof payload.iat !== "number" || payload.iat > now + 60) return false;
+  if (typeof payload.sub !== "string" || !payload.sub) return false;
+  return true;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const requestOrigin = request.headers.get("Origin") || "";
+    const allowedOrigin = ((env.ALLOWED_ORIGIN && requestOrigin === env.ALLOWED_ORIGIN) || /^https:\/\/[a-z0-9-]+\.pages\.dev$/.test(requestOrigin))
+      ? requestOrigin
+      : (env.ALLOWED_ORIGIN || "*");
     const cors = {
-      "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN || "*",
+      "Access-Control-Allow-Origin": allowedOrigin,
       "Access-Control-Allow-Headers": "Authorization, Content-Type",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS"
     };
     if (request.method === "OPTIONS") return new Response(null, {headers: cors});
 
     const auth = request.headers.get("Authorization") || "";
-    if (!auth.startsWith("Bearer ")) return json({error:"Unauthorized"},401,cors);
+    const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+    if (!token || !(await verifyFirebaseToken(token, env))) return json({error:"Unauthorized"},401,cors);
 
     if (url.pathname === "/api/health")
       return json({ok:true, service:"spark-webster-cloudflare-api", ai: !!(env.AI_API_KEY || env.ARK_API_KEY) && !!env.AI_BASE_URL && !!env.AI_MODEL},200,cors);
