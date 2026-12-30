@@ -3,7 +3,9 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="color-scheme" content="dark">
+    <meta name="theme-color" content="#07070b">
     <title>Spark Webster Studio</title>
     <!-- Tailwind CSS for UI Layout Framework -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -146,8 +148,15 @@
             --font-display:'Space Grotesk',ui-sans-serif,system-ui,sans-serif;
             --font-serif:'Instrument Serif',Georgia,serif;
         }
-        html{ color-scheme: dark; height:100%; }
-        body{ background: var(--sp-bg) !important; }
+        html{ color-scheme: dark; height:100%; -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+        body{
+            background: var(--sp-bg) !important;
+            /* crisp, high-definition text and shapes on Retina and iPhone screens */
+            -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+            text-rendering: optimizeLegibility; font-synthesis: none; text-shadow: none !important;
+        }
+        svg, img, canvas{ image-rendering: -webkit-optimize-contrast; shape-rendering: geometricPrecision; }
+        #app-workspace, #auth-section{ -webkit-overflow-scrolling: touch; }
         /* lock the app to the viewport so inner views scroll and the mobile nav stays on screen */
         body[class]{ height:100vh !important; height:100dvh !important; min-height:0 !important; }
         body::before{
@@ -167,7 +176,7 @@
 
         /* film grain + scroll progress + cursor halo */
         .sp-grain{
-            position:fixed; inset:-50%; width:200%; height:200%; z-index:100; pointer-events:none; opacity:.055;
+            position:fixed; inset:-50%; width:200%; height:200%; z-index:100; pointer-events:none; opacity:.018;
             background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
             animation:spGrain 8s steps(6) infinite;
         }
@@ -262,7 +271,7 @@
         #main-chat-input{ background:transparent !important; border:0 !important; box-shadow:none !important; border-radius:0 !important; }
 
         /* view transition */
-        @keyframes spUp{ from{ opacity:0; transform:translateY(18px); filter:blur(8px); } to{ opacity:1; transform:none; filter:none; } }
+        @keyframes spUp{ from{ opacity:0; transform:translateY(14px); } to{ opacity:1; transform:none; } }
         @keyframes spFade{ from{ opacity:0; } to{ opacity:1; } }
         @keyframes spPulse{ 50%{ opacity:.35; transform:scale(.8); } }
         @keyframes spFloat{ 0%,100%{ transform:translate(0,0) scale(1); } 50%{ transform:translate(-30px,40px) scale(1.12); } }
@@ -2706,7 +2715,7 @@ document.addEventListener('DOMContentLoaded', function () {
 html{-webkit-text-size-adjust:100%}
 html.lenis,html.lenis body{height:auto}
 .lenis.lenis-smooth{scroll-behavior:auto !important}
-body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font-family:var(--body-font);line-height:1.65;-webkit-font-smoothing:antialiased;overflow-x:hidden;position:relative}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font-family:var(--body-font);line-height:1.65;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility;font-synthesis:none;overflow-x:hidden;position:relative}
 body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:72px 72px;-webkit-mask-image:radial-gradient(ellipse 80% 55% at 50% 0%,#000 10%,transparent 75%);mask-image:radial-gradient(ellipse 80% 55% at 50% 0%,#000 10%,transparent 75%);opacity:.55}
 body>*{position:relative;z-index:1}
 h1,h2,h3{font-family:var(--display-font);letter-spacing:-.03em;line-height:1.05;margin:0}
