@@ -475,6 +475,8 @@
             signOut, 
             onAuthStateChanged,
             updateProfile,
+            sendPasswordResetEmail,
+            sendEmailVerification,
             GoogleAuthProvider,
             GithubAuthProvider,
             OAuthProvider,
@@ -799,6 +801,9 @@
                     }
 
                     
+                    if (data.workerUrl) {
+                        window.SparkWebster?.setWorkerUrl(data.workerUrl, false);
+                    }
                     if (data.preferences && data.preferences.theme) {
                         workspaceThemeSelect.value = data.preferences.theme;
                     }
@@ -1059,8 +1064,9 @@
                     const userCredential = await createUserWithEmailAndPassword(auth, email, password);
                     await updateProfile(userCredential.user, { displayName: displayName });
                     await initializeUserFirestoreRecord(userCredential.user, displayName);
+                    try { await sendEmailVerification(userCredential.user); } catch (e) { console.warn(e); }
 
-                    showNotification("Secure account schema initialized.");
+                    showNotification("Secure account schema initialized. A verification email was sent.");
                 } else {
                     const userCredential = await signInWithEmailAndPassword(auth, email, password);
                     await initializeUserFirestoreRecord(userCredential.user, userCredential.user.displayName);
@@ -1110,6 +1116,17 @@
         });
 
         // Register logout hooks safely
+        document.getElementById('forgot-pw-btn').addEventListener('click', async () => {
+            const email = emailInput.value.trim();
+            if (!email) { showNotification('Enter your email first.', 'error'); return; }
+            try {
+                await sendPasswordResetEmail(auth, email);
+                showNotification('Password reset email sent.');
+            } catch (error) {
+                showNotification(friendlyAuthError(error), 'error');
+            }
+        });
+
         document.getElementById('logout-btn').addEventListener('click', handleLogout);
         document.getElementById('mob-logout-btn').addEventListener('click', handleLogout);
 
@@ -1299,6 +1316,7 @@
                     <button type="submit" id="auth-submit-btn" class="w-full bg-zinc-100 hover:bg-white text-zinc-950 font-semibold text-xs py-2.5 oneui-squircle-sm transition-all shadow-md mt-1">
                         Authenticate Session
                     </button>
+                    <button type="button" id="forgot-pw-btn" class="w-full text-[11px] text-zinc-400 hover:text-white mt-1">Forgot password?</button>
                 </form>
                 <div class="mt-4 text-center border-t border-zinc-800/80 pt-3.5">
                     <p id="auth-toggle-text" onclick="toggleAuthMode()" class="text-[11px] text-zinc-400 hover:text-white cursor-pointer transition-colors">
@@ -2384,6 +2402,14 @@ window.SparkWebster = {
     localStorage.setItem("spark_cf_worker_url", this.cloudflare.workerUrl);
     const input = document.getElementById("cf-worker-url");
     if (input && this.cloudflare.workerUrl) input.value = this.cloudflare.workerUrl;
+    // Persist to Firestore when signed in, so the URL follows the account.
+    try {
+      const u = window.SparkFirebase?.auth?.currentUser;
+      const db = window.SparkFirebase?.db;
+      if (u && db && window.SparkFirestore) {
+        window.SparkFirestore.updateDoc(window.SparkFirestore.doc(db, "users", u.uid), { workerUrl: this.cloudflare.workerUrl, lastUpdated: window.SparkFirestore.serverTimestamp() }).catch(() => {});
+      }
+    } catch (e) {}
     if (announce) {
       window.showNotification?.(this.cloudflare.workerUrl ? "Worker URL saved." : "Worker URL cleared.", this.cloudflare.workerUrl ? "success" : "error");
     }
@@ -2936,6 +2962,9 @@ a{color:inherit}
     return '<!DOCTYPE html>\n<html lang="en" style="--accent:' + accent + ';--bg:' + t.bg + ';--ink:' + t.ink + ';--muted:' + t.muted + ';--panel:' + t.panel + ';--line:' + t.line + ';--nav:' + t.nav + ';--wash:' + t.wash + ';--display-font:' + displayFont + ';--body-font:' + bodyFont + '">\n'
       + '<head>\n<meta charset="UTF-8">\n<meta name="viewport" content="width=device-width, initial-scale=1.0">\n'
       + '<title>' + sparkEsc(state.brandName) + '</title>\n'
+      + '<meta name="description" content="' + sparkEsc(state.subheadline || state.brandName) + '">\n'
+      + '<meta property="og:title" content="' + sparkEsc(state.brandName) + '">\n'
+      + '<meta property="og:description" content="' + sparkEsc(state.subheadline || state.brandName) + '">\n'
       + '<link rel="preconnect" href="https://fonts.googleapis.com">\n'
       + '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=UnifrakturMaguntia&display=swap">\n'
       + '<style>' + css + '</style>\n</head>\n<body>\n'

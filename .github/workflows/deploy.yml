@@ -1,0 +1,29 @@
+name: Deploy Webster
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy-pages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: bb5fe531b7c3cc1920b379299f901b51
+          command: pages deploy . --project-name spark-webster --branch main
+
+  deploy-worker:
+    runs-on: ubuntu-latest
+    if: hashFiles('cloudflare-worker.js') != ''
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: bb5fe531b7c3cc1920b379299f901b51
+          command: deploy cloudflare-worker.js --name spark-webster
