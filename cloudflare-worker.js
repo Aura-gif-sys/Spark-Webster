@@ -252,23 +252,25 @@ export default {
       if (webhookUrl) {
         try { await fetch(webhookUrl, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(record)}); } catch {}
       }
-      // Optional email alert via Resend.
+
+      // Email alert via Resend (optional): prefer NOTIFY_EMAIL, fall back to OWNER_EMAIL.
       const resendKey = (env && env.RESEND_API_KEY) || "";
-      const ownerEmail = (env && env.OWNER_EMAIL) || "";
-      if (resendKey && ownerEmail) {
+      const notifyTo = (env && (env.NOTIFY_EMAIL || env.OWNER_EMAIL)) || "";
+      if (resendKey && notifyTo) {
         try {
+          const from = (env && env.RESEND_FROM) || "Webster <onboarding@resend.dev>";
           await fetch("https://api.resend.com/emails", {
             method: "POST",
-            headers: {"Authorization": "Bearer " + resendKey, "Content-Type": "application/json"},
+            headers: { "Authorization": "Bearer " + resendKey, "Content-Type": "application/json" },
             body: JSON.stringify({
-              from: "Webster <onboarding@resend.dev>",
-              to: [ownerEmail],
-              subject: "New form submission on " + siteId,
-              html: "<p><b>Name:</b> " + record.name + "</p><p><b>Email:</b> " + record.email + "</p><p><b>Message:</b> " + record.message + "</p>"
+              from, to: [notifyTo],
+              subject: "New contact form submission",
+              html: "<p><b>Name:</b> " + String(body.name || "") + "</p><p><b>Email:</b> " + String(body.email || "") + "</p><p><b>Message:</b> " + String(message) + "</p>"
             })
           });
         } catch {}
       }
+
       return json({ok: true, message: "Thanks. Your message was received."}, 200, cors);
     }
 
@@ -469,6 +471,18 @@ export default {
       keys.sort((a, b) => a.name.localeCompare(b.name));
       const v = await env.SUBMISSIONS.get(keys[keys.length - 1].name);
       let rec = null; try { rec = JSON.parse(v); } catch {}
+      // Real SSL/reachability check.
+      if (rec && rec.domain) {
+        let ssl = "pending";
+        try {
+          const ctrl = new AbortController();
+          const t = setTimeout(() => ctrl.abort(), 4000);
+          const r = await fetch("https://" + rec.domain + "/", { method: "HEAD", signal: ctrl.signal });
+          clearTimeout(t);
+          if (r.ok || r.status < 500) ssl = "active";
+        } catch { ssl = "pending"; }
+        rec = { ...rec, ssl };
+      }
       return json(rec || {status: "unknown"}, 200, cors);
     }
 

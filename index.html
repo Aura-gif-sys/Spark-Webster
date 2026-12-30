@@ -1622,6 +1622,10 @@
                                 <button onclick="window.spAddContactSection()" class="sp-btn sp-btn-ghost !h-8" title="Add a contact form block">+ Contact</button>
                                 <button onclick="window.spImportHtml()" class="sp-btn sp-btn-ghost !h-8" title="Import an HTML file">Import</button>
                                 <button onclick="window.spSetHeroEffect()" class="sp-btn sp-btn-ghost !h-8" title="Set a motion effect on the hero (fluted, dither, trail, none)">FX</button>
+                                <button onclick="window.spSaveSectionTemplatePrompt()" class="sp-btn sp-btn-ghost !h-8" title="Save current section as a reusable template">SaveTpl</button>
+                                <button onclick="window.spInsertSectionTemplatePrompt()" class="sp-btn sp-btn-ghost !h-8" title="Insert a saved section template">InsTpl</button>
+                                <button onclick="window.spToggleDarkMode()" class="sp-btn sp-btn-ghost !h-8" title="Toggle dark mode for the published site">Dark</button>
+                                <button onclick="window.spToggleCookieConsent()" class="sp-btn sp-btn-ghost !h-8" title="Toggle cookie consent banner">Cookie</button>
                                 <button onclick="window.spExportBundle()" class="sp-btn sp-btn-ghost !h-8" title="Download HTML + sitemap + robots">Bundle</button>
                                 <button onclick="window.spAIEditInPlace()" class="sp-btn sp-btn-ghost !h-8" title="Edit the current site with AI">AI Edit</button>
                                 <button onclick="window.spShowTemplates()" class="sp-btn sp-btn-ghost !h-8" title="Browse templates">Templates</button>
@@ -1856,6 +1860,9 @@ let websiteState = {
     tagline: "Sustainably Sourced, Organic Seattle Espresso Bar",
     primaryColor: "indigo", // indigo, emerald, amber, rose
     theme: "modern",        // modern, minimalist, dark-elegant, neon-cyber
+    darkMode: false,
+    cookieConsent: false,
+    sectionTemplates: [],
     sections: [
         {
             id: "nav",
@@ -2921,12 +2928,14 @@ a{color:inherit}
   }
 })();`;
 
-    return '<!DOCTYPE html>\n<html lang="en" style="--accent:' + accent + ';--bg:' + t.bg + ';--ink:' + t.ink + ';--muted:' + t.muted + ';--panel:' + t.panel + ';--line:' + t.line + ';--nav:' + t.nav + ';--wash:' + t.wash + ';--display-font:' + displayFont + ';--body-font:' + bodyFont + '">\n'
+    const darkAttr = websiteState.darkMode ? ' data-theme="dark"' : '';
+    return '<!DOCTYPE html>\n<html lang="en"' + darkAttr + ' style="--accent:' + accent + ';--bg:' + t.bg + ';--ink:' + t.ink + ';--muted:' + t.muted + ';--panel:' + t.panel + ';--line:' + t.line + ';--nav:' + t.nav + ';--wash:' + t.wash + ';--display-font:' + displayFont + ';--body-font:' + bodyFont + '">\n'
       + '<head>\n<meta charset="UTF-8">\n    <meta name="viewport" content="width=device-width, initial-scale=1.0">\n    <meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\' \'unsafe-inline\' \'unsafe-eval\' https://www.gstatic.com https://cdn.jsdelivr.net https://cdn.tailwindcss.com; style-src \'self\' \'unsafe-inline\' https://fonts.googleapis.com; font-src \'self\' https://fonts.gstatic.com; img-src \'self\' data: https:; connect-src \'self\' https://*.googleapis.com https://*.firebaseio.com https://*.cloudfunctions.net https://*.workers.dev https://firestore.googleapis.com wss://*.firebaseio.com; frame-src \'self\' https://*.firebaseapp.com; frame-ancestors \'none\'; base-uri \'self\'">\n'
       + '<title>' + sparkEsc(state.brandName) + '</title>\n'
       + '<meta name="description" content="' + sparkEsc(state.subheadline || state.brandName) + '">\n'
       + '<meta property="og:title" content="' + sparkEsc(state.brandName) + '">\n'
       + '<meta property="og:description" content="' + sparkEsc(state.subheadline || state.brandName) + '">\n'
+      + ( ( (websiteState.sections||[]).find(x=>x.id==='hero')?.data?.image ) ? '<link rel="icon" href="' + sparkEsc((websiteState.sections||[]).find(x=>x.id==='hero').data.image) + '">\n' : '')
       + '<link rel="preconnect" href="https://fonts.googleapis.com">\n'
       + '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=UnifrakturMaguntia&display=swap">\n'
       + '<style>' + css + '</style>\n</head>\n<body>\n'
@@ -3441,7 +3450,13 @@ a{color:inherit}
   } catch(e) {}
 })();
 <\/script>`;
-      html = html.replace('</body>', fxScript + '</body>');
+      let extraCss = '';
+      if (websiteState.darkMode) extraCss += '<style>[data-theme="dark"]{--bg:#0b0b10!important;--ink:#f2f2f7!important;--muted:#a1a1b5!important;--panel:#15151d!important;--line:#2a2a38!important;--wash:rgba(255,255,255,0.06)!important;}</style>';
+      if (websiteState.cookieConsent) extraCss += '<style>.cookie-bar{position:fixed;left:0;right:0;bottom:0;z-index:9999;background:#111;color:#fff;padding:12px 16px;display:flex;gap:12px;align-items:center;justify-content:center;font:14px sans-serif}.cookie-bar button{background:#fff;color:#111;border:0;border-radius:6px;padding:8px 14px;cursor:pointer}</style>';
+      html = html.replace('</head>', extraCss + '</head>');
+      let cookieHtml = '';
+      if (websiteState.cookieConsent) cookieHtml = '<div class="cookie-bar" id="cookie-bar"><span>We use cookies to improve your experience.</span><button onclick="document.getElementById(\'cookie-bar\').remove()">Accept</button></div>';
+      html = html.replace('</body>', cookieHtml + fxScript + '</body>');
       // contact block
       const contactSec = (websiteState.sections || []).find((s) => s.type === 'contact' && s.visible);
       if (contactSec) {
@@ -3580,7 +3595,10 @@ a{color:inherit}
     const siteId = String(websiteState?.brandName || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-');
     try {
       const res = await bridge.callCloudflare('/api/analytics/summary?siteId=' + encodeURIComponent(siteId));
-      el.textContent = 'Views: ' + (res?.views || 0) + ' · Submissions: ' + (res?.submissions || 0) + ' · Events: ' + (res?.events || 0);
+      const v = res?.views || 0, sub = res?.submissions || 0, ev = res?.events || 0;
+      const max = Math.max(v, sub, ev, 1);
+      const bar = (label, val, color) => '<div style="display:flex;align-items:center;gap:8px;margin:4px 0"><span style="width:90px;font-size:11px">' + label + '</span><div style="flex:1;height:14px;background:#1f2937;border-radius:4px;overflow:hidden"><div style="width:' + Math.round(val/max*100) + '%;height:100%;background:' + color + '"></div></div><span style="font-size:11px;width:40px;text-align:right">' + val + '</span></div>';
+      el.innerHTML = bar('Views', v, '#6366f1') + bar('Submissions', sub, '#10b981') + bar('Events', ev, '#f59e0b');
     } catch (e) { el.textContent = e?.message || 'Failed to load.'; }
   };
 
@@ -3682,6 +3700,58 @@ a{color:inherit}
     renderActiveComponentManagerStack(); compileWebsitePreviewCanvas();
     window.showCustomToastSystem?.('Effect set', hero.data.effect, 'success');
   };
+
+  window.spToggleCookieConsent = function () {
+    websiteState.cookieConsent = !websiteState.cookieConsent;
+    renderActiveComponentManagerStack(); compileWebsitePreviewCanvas();
+    window.showCustomToastSystem?.('Cookie banner', websiteState.cookieConsent ? 'On' : 'Off', 'success');
+  };
+  window.spToggleDarkMode = function () {
+    websiteState.darkMode = !websiteState.darkMode;
+    renderActiveComponentManagerStack(); compileWebsitePreviewCanvas();
+    window.showCustomToastSystem?.('Dark mode', websiteState.darkMode ? 'On' : 'Off', 'success');
+  };
+  // Export: apply dark class + CSS when darkMode.
+  const _origCompile = window.compileWebsitePreviewCanvas;
+  // (no-op hook; dark mode handled in generator below)
+
+  window.spSaveSectionTemplatePrompt = function () {
+    const id = window.prompt('Section id to save as template (e.g. hero, features):');
+    if (!id) return;
+    const sec = (websiteState.sections || []).find((s) => s.id === id.trim());
+    if (!sec) { window.showCustomToastSystem?.('Not found', 'No section with that id.', 'error'); return; }
+    const name = window.prompt('Template name:', sec.type + '-' + Date.now());
+    if (!name) return;
+    const list = JSON.parse(localStorage.getItem('webster-section-templates') || '[]');
+    list.push({ name, section: JSON.parse(JSON.stringify(sec)) });
+    localStorage.setItem('webster-section-templates', JSON.stringify(list));
+    websiteState.sectionTemplates = list;
+    window.showCustomToastSystem?.('Saved', name, 'success');
+  };
+  window.spInsertSectionTemplatePrompt = function () {
+    const list = JSON.parse(localStorage.getItem('webster-section-templates') || '[]');
+    if (!list.length) { window.showCustomToastSystem?.('None', 'No saved templates.', 'error'); return; }
+    const names = list.map((t, i) => (i + 1) + '. ' + t.name).join('\n');
+    const pick = window.prompt('Insert which template?\n' + names + '\nEnter number:');
+    const idx = parseInt(pick, 10) - 1;
+    if (isNaN(idx) || idx < 0 || idx >= list.length) return;
+    const tpl = JSON.parse(JSON.stringify(list[idx].section));
+    tpl.id = tpl.type + '-' + Date.now();
+    websiteState.sections = websiteState.sections || [];
+    websiteState.sections.push(tpl);
+    renderActiveComponentManagerStack(); compileWebsitePreviewCanvas();
+    window.showCustomToastSystem?.('Inserted', list[idx].name, 'success');
+  };
+
+  window.spShowOnboarding = function () {
+    if (localStorage.getItem('webster-onboarded')) return;
+    const m = document.createElement('div');
+    m.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center';
+    m.innerHTML = '<div style="background:#111;color:#fff;padding:24px;border-radius:12px;max-width:420px;font:14px sans-serif"><h2 style="margin:0 0 8px">Welcome to Webster</h2><p>1. Set your brand name and theme in the settings panel.</p><p>2. Add sections (hero, features, contact).</p><p>3. Click Publish to go live.</p><button id="ob-ok" style="margin-top:12px;background:#6366f1;color:#fff;border:0;border-radius:6px;padding:8px 14px;cursor:pointer">Get started</button></div>';
+    document.body.appendChild(m);
+    document.getElementById('ob-ok').onclick = () => { localStorage.setItem('webster-onboarded','1'); m.remove(); };
+  };
+  setTimeout(window.spShowOnboarding, 800);
 
   window.spExportData = async function () {
     const user = window.SparkFirebase?.auth?.currentUser;
