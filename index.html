@@ -1621,6 +1621,7 @@
                                 <button onclick="window.spSaveSiteToCloud()" class="sp-btn sp-btn-ghost !h-8" title="Save this build to your cloud account">Save to Cloud</button>
                                 <button onclick="window.spAddContactSection()" class="sp-btn sp-btn-ghost !h-8" title="Add a contact form block">+ Contact</button>
                                 <button onclick="window.spImportHtml()" class="sp-btn sp-btn-ghost !h-8" title="Import an HTML file">Import</button>
+                                <button onclick="window.spSetHeroEffect()" class="sp-btn sp-btn-ghost !h-8" title="Set a motion effect on the hero (fluted, dither, trail, none)">FX</button>
                                 <button onclick="window.spExportBundle()" class="sp-btn sp-btn-ghost !h-8" title="Download HTML + sitemap + robots">Bundle</button>
                                 <button onclick="window.spAIEditInPlace()" class="sp-btn sp-btn-ghost !h-8" title="Edit the current site with AI">AI Edit</button>
                                 <button onclick="window.spShowTemplates()" class="sp-btn sp-btn-ghost !h-8" title="Browse templates">Templates</button>
@@ -2802,10 +2803,12 @@ document.addEventListener('DOMContentLoaded', function () {
       }
 
       if (s.type === 'hero') {
+        const fx = (d.effect || 'none').toLowerCase();
         const heroImg = d.image ? '<div class="hero-img" data-reveal><img src="' + sparkEsc(d.image) + '" alt=""></div>' : '';
-        parts.push('<header class="hero" id="top">' + heroImg + '<div class="eyebrow" data-reveal>✦ ' + sparkEsc(state.brandName) + '</div>'
+        const fxCvs = fx !== 'none' ? '<canvas class="hero-fx" data-fx="' + sparkEsc(fx) + '" style="position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none"></canvas>' : '';
+        parts.push('<header class="hero" id="top" style="position:relative;overflow:hidden">' + fxCvs + heroImg + '<div style="position:relative;z-index:1"><div class="eyebrow" data-reveal>✦ ' + sparkEsc(state.brandName) + '</div>'
           + '<h1 data-reveal>' + sparkEsc(d.headline) + '</h1><p data-reveal>' + sparkEsc(d.subheadline) + '</p>'
-          + '<div class="actions" data-reveal><a class="btn" href="#top">' + sparkEsc(d.ctaText) + '</a><a class="btn btn-ghost" href="#top">Learn more</a></div></header>');
+          + '<div class="actions" data-reveal><a class="btn" href="#top">' + sparkEsc(d.ctaText) + '</a><a class="btn btn-ghost" href="#top">Learn more</a></div></div></header>');
       }
 
       if (s.type === 'features') {
@@ -3349,6 +3352,9 @@ a{color:inherit}
       if (customSec && customSec.data && customSec.data.html) {
         html = html.replace('</body>', customSec.data.html + '</body>');
       }
+      // Motion effects runtime for hero canvas.
+      const fxScript = '<script>(function(){try{var canvases=document.querySelectorAll(".hero-fx");canvases.forEach(function(cv){var fx=cv.getAttribute("data-fx")||"fluted";if(fx==="trail"){var ctx=cv.getContext("2d");function resize(){cv.width=cv.clientWidth;cv.height=cv.clientHeight;}resize();window.addEventListener("resize",resize);var pts=[];cv.parentElement.addEventListener("mousemove",function(e){var r=cv.getBoundingClientRect();pts.push({x:e.clientX-r.left,y:e.clientY-r.top,t:Date.now()});if(pts.length>40)pts.shift();});(function draw(){ctx.clearRect(0,0,cv.width,cv.height);var now=Date.now();pts=pts.filter(function(p){return now-p.t<600;});pts.forEach(function(p){var a=1-(now-p.t)/600;ctx.beginPath();ctx.arc(p.x,p.y,18*a,0,Math.PI*2);ctx.fillStyle="rgba(99,102,241,"+a*0.35+")";ctx.fill();});requestAnimationFrame(draw);})();return;}var gl=cv.getContext("webgl")||cv.getContext("experimental-webgl");if(!gl)return;function resize(){cv.width=cv.clientWidth;cv.height=cv.clientHeight;gl.viewport(0,0,cv.width,cv.height);}resize();window.addEventListener("resize",resize);var vs="attribute vec2 p;void main(){gl_Position=vec4(p,0.0,1.0);}";var fs=fx==="dither"?"precision mediump float;uniform vec2 u;uniform float t;void main(){vec2 uv=gl_FragCoord.xy/u;float v=sin(uv.x*40.0+t)*sin(uv.y*40.0-t)*0.5+0.5;float d=step(0.5,fract((gl_FragCoord.x+gl_FragCoord.y*4.0)*0.25));gl_FragColor=vec4(vec3(v*d),0.6);}":"precision mediump float;uniform vec2 u;uniform float t;void main(){vec2 uv=gl_FragCoord.xy/u;float col=floor(uv.x*24.0);float x=fract(uv.x*24.0);float wave=sin(uv.y*8.0+t+col*0.5)*0.5+0.5;vec3 c=mix(vec3(0.3,0.2,0.6),vec3(0.8,0.7,1.0),wave);gl_FragColor=vec4(c*(0.5+0.5*x),0.55);}";function sh(type,src){var s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);return s;}var prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,vs));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(prog);gl.useProgram(prog);var buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);var loc=gl.getAttribLocation(prog,"p");gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);var uRes=gl.getUniformLocation(prog,"u");var uTime=gl.getUniformLocation(prog,"t");var start=Date.now();(function render(){gl.uniform2f(uRes,cv.width,cv.height);gl.uniform1f(uTime,(Date.now()-start)/1000.0);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);requestAnimationFrame(render);})();});}catch(e){}})();<\/script>';
+      html = html.replace('</body>', fxScript + '</body>');
       // contact block
       const contactSec = (websiteState.sections || []).find((s) => s.type === 'contact' && s.visible);
       if (contactSec) {
@@ -3577,6 +3583,17 @@ a{color:inherit}
       renderActiveComponentManagerStack(); compileWebsitePreviewCanvas();
       window.showCustomToastSystem?.('Template loaded', list[idx].name, 'success');
     } catch (e) { window.showCustomToastSystem?.('Load failed', e?.message || '', 'error'); }
+  };
+
+  window.spSetHeroEffect = function () {
+    const hero = (websiteState.sections || []).find((s) => s.id === 'hero');
+    if (!hero) { window.showCustomToastSystem?.('No hero', 'Add a hero section first.', 'error'); return; }
+    const cur = hero.data.effect || 'none';
+    const pick = window.prompt('Hero motion effect (none, fluted, dither, trail):', cur);
+    if (pick === null) return;
+    hero.data.effect = pick.trim().toLowerCase() || 'none';
+    renderActiveComponentManagerStack(); compileWebsitePreviewCanvas();
+    window.showCustomToastSystem?.('Effect set', hero.data.effect, 'success');
   };
 
   window.spExportData = async function () {
