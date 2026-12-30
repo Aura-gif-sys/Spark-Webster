@@ -1099,7 +1099,7 @@
         sendPromptBtn.addEventListener('click', () => {
             const query = mainChatInput.value;
 
-            submitPromptString(query);
+            (window.submitPromptString || submitPromptString)(query);
             mainChatInput.value = "";
         });
 
