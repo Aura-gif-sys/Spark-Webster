@@ -36,7 +36,7 @@ The included Worker intentionally does not fake registrar availability, DNS chan
 Free AI providers (no credit card): the Worker is provider-agnostic. Recommended: Google AI Studio.
 - `AI_API_KEY`: key from aistudio.google.com/apikey
 - `AI_BASE_URL`: https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
-- `AI_MODEL`: gemini-2.0-flash
+- `AI_MODEL`: gemini-3.5-flash-lite
 Other free options: Groq (api.groq.com/openai/v1/chat/completions, model llama-3.3-70b-versatile, key at console.groq.com/keys) and OpenRouter (openrouter.ai/api/v1/chat/completions, a model ending in :free, key at openrouter.ai/keys).
 
 What is still not connected: the Cloudflare/registrar calls inside the Worker. AI chat and "Synthesize Blocks" work as soon as the Worker has the three AI settings.
