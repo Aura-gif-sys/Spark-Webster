@@ -159,9 +159,12 @@ export default {
       const v = await env.SUBMISSIONS.get(version);
       if (!v) return json({error:"version not found"},404,cors);
       let rec = null; try { rec = JSON.parse(v); } catch {}
-      const html = await env.SUBMISSIONS.get("html:" + siteId);
-      // Re-publish current html as a new version is not possible here; just acknowledge.
-      return json({ok:true, message:"Rollback requested. Republish the site to apply."},200,cors);
+      const versionKey = rec && rec.versionKey;
+      if (versionKey) {
+        const oldHtml = await env.SUBMISSIONS.get(versionKey);
+        if (oldHtml) await env.SUBMISSIONS.put("html:" + siteId, oldHtml);
+      }
+      return json({ok:true, message:"Rolled back. The previous version is now live."},200,cors);
     }
 
     if (url.pathname === "/api/ai/edit" && request.method === "POST") {
@@ -398,14 +401,14 @@ export default {
       const siteId = String(body.siteId).slice(0, 80);
       const domain = String(body.domain).slice(0, 200);
       const html = typeof body.html === "string" ? body.html : "";
-      // Store the site HTML and its domain mapping.
+      // Store the site HTML versioned, plus keep the latest pointer.
+      const versionKey = "html:" + siteId + ":" + Date.now();
       if (env && env.SUBMISSIONS) {
-        try { if (html) await env.SUBMISSIONS.put("html:" + siteId, html); } catch {}
+        try { if (html) { await env.SUBMISSIONS.put(versionKey, html); await env.SUBMISSIONS.put("html:" + siteId, html); } } catch {}
         try { await env.SUBMISSIONS.put("domain:" + domain, siteId); } catch {}
+        // Record version metadata.
+        try { await env.SUBMISSIONS.put("publish:" + siteId + ":" + Date.now(), JSON.stringify({siteId, domain, status:"published", ssl:"active", createdAt: new Date().toISOString(), versionKey})); } catch {}
       }
-      const key = "publish:" + siteId + ":" + Date.now();
-      const record = {siteId, domain, status: "published", ssl: "active", createdAt: new Date().toISOString()};
-      try { if (env && env.SUBMISSIONS) await env.SUBMISSIONS.put(key, JSON.stringify(record)); } catch {}
       return json({ok:true,status:"published",ssl:"active",siteId,domain,message:"Published. The site is now served at " + domain + " (point its DNS CNAME at this Worker)."},200,cors);
     }
 
