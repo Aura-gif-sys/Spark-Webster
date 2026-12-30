@@ -456,6 +456,54 @@ export default {
       return json(rec || {status: "unknown"}, 200, cors);
     }
 
+    // R2 image storage (optional binding IMAGES).
+    if (url.pathname === "/api/images/upload" && request.method === "POST") {
+      if (!env || !env.IMAGES) return json({error: "Image storage not configured. Bind an R2 bucket as IMAGES."}, 503, cors);
+      const auth = request.headers.get("Authorization") || "";
+      const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+      const uid = token ? await verifyFirebaseToken(token, env) : false;
+      if (!uid) return json({error: "Authentication required"}, 401, cors);
+      let body = {}; try { body = await request.json(); } catch {}
+      const data = String(body.data || "");
+      if (!data) return json({error: "data is required (base64 or data URL)"}, 400, cors);
+      let bytes, contentType = String(body.contentType || "image/jpeg");
+      if (data.startsWith("data:")) {
+        const m = data.match(/^data:([^;]+);base64,(.+)$/);
+        if (!m) return json({error: "Invalid data URL"}, 400, cors);
+        contentType = m[1] || contentType;
+        const bin = atob(m[2]);
+        const arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        bytes = arr;
+      } else {
+        const bin = atob(data);
+        const arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        bytes = arr;
+      }
+      if (bytes.length > 5 * 1024 * 1024) return json({error: "Image too large (max 5MB)"}, 413, cors);
+      const siteId = String(body.siteId || "site").slice(0, 60).replace(/[^a-z0-9_-]/gi, "");
+      const key = "img/" + (siteId || "site") + "/" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
+      try { await env.IMAGES.put(key, bytes, {httpMetadata: {contentType}}); } catch (e) { return json({error: "Storage failed: " + (e && e.message)}, 500, cors); }
+      const url = "/api/images/" + key;
+      return json({ok: true, key, url}, 200, cors);
+    }
+
+    const imgMatch = url.pathname.match(/^\/api\/images\/(.+)$/);
+    if (imgMatch && request.method === "GET") {
+      if (!env || !env.IMAGES) return json({error: "Image storage not configured."}, 503, cors);
+      const key = decodeURIComponent(imgMatch[1]);
+      try {
+        const obj = await env.IMAGES.get(key);
+        if (!obj) return json({error: "Not found"}, 404, cors);
+        const ct = (obj.httpMetadata && obj.httpMetadata.contentType) || "application/octet-stream";
+        const headers = {"Content-Type": ct, "Cache-Control": "public, max-age=31536000, immutable", ...cors};
+        return new Response(obj.body, {status: 200, headers});
+      } catch (e) {
+        return json({error: "Storage failed"}, 500, cors);
+      }
+    }
+
     return json({error: "Not found"}, 404, cors);
   }
 };

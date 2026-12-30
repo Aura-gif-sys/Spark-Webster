@@ -3168,11 +3168,33 @@ a{color:inherit}
     if (!file) return;
     try {
       const dataUrl = await spFileToDataUrl(file);
+      const workerUrl = (window.SparkWebster?.cloudflare?.workerUrl || '').replace(/\/$/, '');
+      const token = (window.SparkWebster?.auth?.idToken) || '';
+      let finalUrl = dataUrl;
+      if (workerUrl && token) {
+        try {
+          const res = await fetch(workerUrl + '/api/images/upload', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token},
+            body: JSON.stringify({data: dataUrl, siteId: (window.websiteState?.siteId || 'site')})
+          });
+          const j = await res.json().catch(() => ({}));
+          if (res.ok && j && j.url) {
+            finalUrl = workerUrl + j.url;
+            window.showCustomToastSystem?.('Image Uploaded', 'Stored in R2. Apply the block to save it.', 'success');
+          } else {
+            window.showCustomToastSystem?.('Image Ready', 'R2 not configured; using inline image. Apply the block to save it.', 'success');
+          }
+        } catch (e) {
+          window.showCustomToastSystem?.('Image Ready', 'R2 upload failed; using inline image.', 'success');
+        }
+      } else {
+        window.showCustomToastSystem?.('Image Ready', 'Image converted. Apply the block to save it.', 'success');
+      }
       if (targetField) {
         const el = document.getElementById(targetField);
-        if (el) el.value = dataUrl;
+        if (el) el.value = finalUrl;
       }
-      window.showCustomToastSystem?.('Image Ready', 'Image converted. Apply the block to save it.', 'success');
     } catch (e) {
       window.showCustomToastSystem?.('Upload Failed', e?.message || 'Could not read the file.', 'error');
     }
