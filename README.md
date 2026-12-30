@@ -1,4 +1,4 @@
-# Spark Webster Studio — rebuilt architecture
+# Webster — rebuilt architecture
 
 Single app entry: `index.html` (static file, no build step).
 
