@@ -312,21 +312,13 @@ export default {
         const cfModel = (env && env.CF_IMAGE_MODEL) || "@cf/black-forest-labs/flux-1-schnell";
         try {
           const out = await env.AI.run(cfModel, { prompt });
-          const imgB64 = (out && out.result && out.result.image) || (out && out.image) || null;
+          const imgB64 = out && ((out.result && out.result.image) || out.image);
           if (imgB64) {
             const bin = atob(imgB64);
             const arr = new Uint8Array(bin.length);
             for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
             bytes = arr;
             contentType = imgB64.startsWith("/9j/") ? "image/jpeg" : "image/png";
-          } else if (out && out instanceof ReadableStream) {
-            // Some models return a stream/response-like binary.
-            const buf = await new Response(out).arrayBuffer();
-            bytes = new Uint8Array(buf);
-            contentType = "image/png";
-          } else if (out && out instanceof ArrayBuffer) {
-            bytes = new Uint8Array(out);
-            contentType = "image/png";
           }
         } catch {}
       }

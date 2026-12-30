@@ -332,6 +332,27 @@ test('AI image stores bytes from Imagen response', async () => {
   } finally { globalThis.fetch = realFetch; }
 });
 
+test('AI image stores bytes from Cloudflare Workers AI', async () => {
+  const { token, restore } = await makeAuthToken('cf1');
+  const imgBytes = Buffer.from([5, 6, 7, 8]);
+  const r2 = makeMockR2();
+  const mockAI = { run: async () => ({ result: { image: imgBytes.toString('base64') } }) };
+  try {
+    const req = new Request('https://w.example/api/ai/image', {
+      method: 'POST', headers: corsHeaders({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }),
+      body: JSON.stringify({ prompt: 'a cat', siteId: 's' })
+    });
+    const res = await worker.fetch(req, { ...ENV, AI: mockAI, IMAGES: r2 });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.ok, true);
+    assert.match(body.key, /^img\/s\//);
+    const stored = r2.store.get(body.key);
+    assert.deepEqual(Array.from(stored.bytes), [5, 6, 7, 8]);
+    assert.equal(stored.httpMetadata.contentType, 'image/png');
+  } finally { restore(); }
+});
+
 test('AI alt-text returns text from Gemini', async () => {
   __resetFirebaseKeysForTests();
   const crypto = await import('node:crypto');
