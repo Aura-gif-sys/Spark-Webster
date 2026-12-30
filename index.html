@@ -1472,6 +1472,14 @@
                             <p class="text-xs text-zinc-500 mt-1">Adjust document preference configurations matching your Notion space parameter tokens.</p>
                         </div>
 
+                        <div class="bg-[#101012] p-4 sm:p-6 oneui-squircle-lg border border-zinc-800/80 shadow-sm space-y-3">
+                            <div class="flex items-center justify-between">
+                                <h3 class="text-xs font-mono font-bold text-zinc-300 uppercase tracking-wider">Form submissions</h3>
+                                <button onclick="window.spLoadSubmissions()" class="sp-btn sp-btn-ghost !h-7">Load</button>
+                            </div>
+                            <div id="submissions-list" class="text-xs text-zinc-400 space-y-2 max-h-48 overflow-y-auto custom-scrollbar">No submissions loaded.</div>
+                        </div>
+
                         <form id="update-profile-form" class="space-y-4 bg-[#101012] p-4 sm:p-6 oneui-squircle-lg border border-zinc-800/80 shadow-sm">
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <div class="space-y-1">
@@ -1962,6 +1970,7 @@ function renderActiveComponentManagerStack() {
 }
 
 function shiftSectionIndexPosition(index, direction) {
+    window.spSnapshot?.();
     const targetDest = index + direction;
     if (targetDest < 0 || targetDest >= websiteState.sections.length) return;
 
@@ -1974,6 +1983,7 @@ function shiftSectionIndexPosition(index, direction) {
 }
 
 function toggleSectionVisibilitySwitch(index) {
+    window.spSnapshot?.();
     websiteState.sections[index].visible = !websiteState.sections[index].visible;
     renderActiveComponentManagerStack();
     compileWebsitePreviewCanvas();
@@ -3249,7 +3259,7 @@ a{color:inherit}
       const d = contactSec.data || {};
       const block = '<section class="section" id="contact"><div class="wrap"><div class="kicker" data-reveal>Contact</div>'
         + '<h2 class="section-title" data-reveal>' + (window.sparkEsc ? window.sparkEsc(d.title || 'Get in touch') : d.title) + '</h2>'
-        + '<form onsubmit="event.preventDefault();fetch(\'' + (window.SparkWebster?.cloudflare?.workerUrl || '') + '/api/forms/submit\',{method:\'POST\',headers:{\'Content-Type\':\'application/json\'},body:JSON.stringify({name:this.name.value,email:this.email.value,message:this.message.value})}).then(()=>alert(\'Sent!\')).catch(()=>alert(\'Failed\'));" style="max-width:520px;display:grid;gap:12px">'
+        + '<form onsubmit="event.preventDefault();fetch(\'' + (window.SparkWebster?.cloudflare?.workerUrl || '') + '/api/forms/submit\',{method:\'POST\',headers:{\'Content-Type\':\'application/json\'},body:JSON.stringify({siteId:' + JSON.stringify(String(websiteState.brandName||'site').toLowerCase().replace(/[^a-z0-9]+/g,'-')) + ',name:this.name.value,email:this.email.value,message:this.message.value})}).then(()=>alert(\'Sent!\')).catch(()=>alert(\'Failed\'));" style="max-width:520px;display:grid;gap:12px">'
         + '<input name="name" placeholder="Name" required style="padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)">'
         + '<input name="email" type="email" placeholder="Email" required style="padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)">'
         + '<textarea name="message" placeholder="Message" rows="4" style="padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)"></textarea>'
@@ -3257,6 +3267,19 @@ a{color:inherit}
       html = html.replace('</body>', block + '</body>');
     }
     return html;
+  };
+
+  window.spLoadSubmissions = async function () {
+    const bridge = window.SparkWebster;
+    const el = document.getElementById('submissions-list');
+    if (!el) return;
+    const siteId = String(websiteState?.brandName || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    try {
+      const res = await bridge.callCloudflare('/api/forms/list?siteId=' + encodeURIComponent(siteId));
+      const list = Array.isArray(res.submissions) ? res.submissions : [];
+      if (!list.length) { el.textContent = 'No submissions yet.'; return; }
+      el.innerHTML = list.map((s) => '<div class="p-2 rounded-lg bg-zinc-950/60 border border-zinc-800"><div class="text-zinc-200 font-medium">' + (window.sparkEsc ? window.sparkEsc(s.name || 'Anonymous') : s.name) + ' <span class="text-zinc-500">&lt;' + (window.sparkEsc ? window.sparkEsc(s.email) : s.email) + '&gt;</span></div><div class="text-zinc-400 mt-1">' + (window.sparkEsc ? window.sparkEsc(s.message) : s.message) + '</div><div class="text-[9px] text-zinc-600 mt-1">' + (s.createdAt || '') + '</div></div>').join('');
+    } catch (e) { el.textContent = e?.message || 'Failed to load.'; }
   };
 
   /* ---------- 10k. Draft vs published ---------- */
