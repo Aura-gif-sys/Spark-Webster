@@ -2354,7 +2354,7 @@ function exportWebsite() {
 /* ================= Cloudflare Worker client (backend bridge) ================= */
 window.SparkWebster = {
   firebase: { projectId: "spark-webster" },
-  cloudflare: { workerUrl: localStorage.getItem("spark_cf_worker_url") || "" },
+  cloudflare: { workerUrl: localStorage.getItem("spark_cf_worker_url") || "https://spark-webster.sparkx.workers.dev" },
 
   setWorkerUrl(url, announce) {
     this.cloudflare.workerUrl = String(url || "").trim().replace(/\/+$/, "");
