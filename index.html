@@ -1339,14 +1339,14 @@
                             <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-zinc-100 pt-1">
                                 <span id="hello-user-greeting">Explorer</span>
                             </h2>
-                            <p class="text-zinc-500 text-xs sm:text-sm max-w-md font-normal leading-relaxed">Your workspace is ready. Type a message below for a sample reply, or jump into the Website Builder and make a real page.</p>
+                            <p class="text-zinc-500 text-xs sm:text-sm max-w-md font-normal leading-relaxed">Your workspace is ready. Type a message below for a reply from AI, or jump into the Website Builder and make a real page.</p>
 
                         </div>
 
                         <div class="sp-chips">
                             <button class="sp-chip" onclick="switchWorkspaceView('builder')">Open the Website Builder</button>
                             <button class="sp-chip" onclick="switchWorkspaceView('domain')">Link a domain</button>
-                            <button class="sp-chip" onclick="submitPromptString('Show me what this demo chat can do')">Try the chat</button>
+                            <button class="sp-chip" onclick="submitPromptString('Give me three ideas for a coffee shop website')">Try the chat</button>
                         </div>
 
                         <!-- Suggestion Action Blocks Layout Grid -->
@@ -1358,7 +1358,7 @@
                                 </div>
                             </div>
                             <div onclick="switchWorkspaceView('builder')" class="bg-[#101012] border border-zinc-800/80 hover:border-zinc-700 p-4 oneui-squircle-md cursor-pointer hover:bg-[#151518] oneui-transition flex flex-col justify-between group h-24 sm:h-28 text-left shadow-sm">
-                                <p class="text-[11px] sm:text-xs text-zinc-300 leading-relaxed font-medium">Open the Website Builder and make a page from sample blocks.</p>
+                                <p class="text-[11px] sm:text-xs text-zinc-300 leading-relaxed font-medium">Open the Website Builder and let AI write the blocks for your page.</p>
                                 <div class="w-4 h-4 rounded-full bg-zinc-950 flex items-center justify-center self-end group-hover:bg-zinc-100 oneui-transition">
                                     <svg class="w-2.5 h-2.5 text-zinc-500 group-hover:text-zinc-950" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
                                 </div>
@@ -1568,7 +1568,7 @@
                         <div class="flex flex-wrap items-center justify-between gap-2 border-b notion-border pb-2.5">
                             <div>
                                 <h2 class="text-base sm:text-lg font-bold text-white tracking-tight flex items-center"><span class="mr-2">🧱</span> Website Builder</h2>
-                                <p class="text-[11px] text-zinc-500 mt-0.5">Describe a site, synthesize sample blocks, edit content, preview, and export a standalone HTML file.</p>
+                                <p class="text-[11px] text-zinc-500 mt-0.5">Describe a site, let AI write the blocks, edit content, preview, and export a standalone HTML file.</p>
                             </div>
                             <div class="flex items-center gap-1.5 sm:gap-2">
                                 <div class="hidden sm:flex items-center bg-zinc-950/80 rounded-full p-1 border border-zinc-800" id="builder-viewport-controls">
@@ -1607,7 +1607,7 @@
                                         </select>
                                     </div>
                                     <button onclick="triggerAiGeneration()" class="w-full flex items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-xs py-2 rounded-lg transition-all shadow-md shadow-indigo-600/10">✨ Synthesize Blocks</button>
-                                    <p class="text-[9px] text-zinc-600 leading-snug">Uses the built-in sample content. No AI service is connected yet.</p>
+                                    <p class="text-[9px] text-zinc-600 leading-snug">AI writes the blocks through the model on your connected Worker. Needs sign-in and a Worker URL.</p>
                                 </div>
                                 <div class="border-t border-zinc-800/70 pt-3 space-y-1.5">
                                     <div class="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-zinc-500">
@@ -1657,7 +1657,7 @@
                                     </div>
                                     <div>
                                         <h3 class="font-semibold text-zinc-200 text-sm">Applying Blueprint</h3>
-                                        <p class="text-[11px] text-zinc-400">Updating the sample layout blocks</p>
+                                        <p class="text-[11px] text-zinc-400">Writing the layout blocks with AI</p>
                                     </div>
                                 </div>
                                 <span id="generation-percent" class="text-xs font-mono font-bold text-indigo-400">0%</span>
@@ -2348,6 +2348,17 @@ window.SparkWebster = {
     return this.callCloudflare("/api/sites/publish", {
       method: "POST", body: JSON.stringify({ siteId, domain })
     });
+  },
+
+  // Real AI: the Worker holds the provider key. The browser only sends messages.
+  async aiChat(messages, options = {}) {
+    return this.callCloudflare("/api/ai/chat", {
+      method: "POST", body: JSON.stringify({ messages, ...options })
+    });
+  },
+
+  aiReady() {
+    return !!(this.cloudflare.workerUrl && window.SparkFirebase?.auth?.currentUser);
   }
 };
 
@@ -2497,8 +2508,21 @@ document.addEventListener('DOMContentLoaded', function () {
     };
   }
 
-  /* ---------- 5. Chat: clean bubbles and an honest demo reply ---------- */
-  window.submitPromptString = function (text) {
+  /* ---------- 5. Chat: real AI replies through the Worker ---------- */
+  const spChatLog = [];
+  const spChatSystem = 'You are Spark Studio, a helpful assistant inside a website builder app. Answer in plain text, short and clear. When the user asks for a website, give a short plan, then tell them to open Website Builder, write the idea, and press Synthesize Blocks.';
+  const spAiSetupNotice = '<b>Connect AI to chat.</b> You need to sign in and save your Cloudflare Worker URL. The Worker must hold the AI settings: <code>AI_API_KEY</code>, <code>AI_BASE_URL</code>, <code>AI_MODEL</code>.'
+    + '<div style="margin-top:12px"><button class="sp-btn sp-btn-sm" onclick="window.spGoToWorkerField()">Open Domain Gateway</button></div>';
+
+  window.spGoToWorkerField = function () {
+    window.switchWorkspaceView?.('domain');
+    window.setTimeout(() => {
+      const w = document.getElementById('cf-worker-url');
+      if (w) { w.scrollIntoView({ behavior: 'smooth', block: 'center' }); w.focus(); }
+    }, 60);
+  };
+
+  window.submitPromptString = async function (text) {
     text = String(text || '').trim();
     if (!text) return;
     const starter = $('gemini-starter-view'), chatView = $('active-chat-view'), feed = $('chat-messages-feed');
@@ -2516,7 +2540,7 @@ document.addEventListener('DOMContentLoaded', function () {
     reply.innerHTML = `
       <div class="sp-avatar" aria-hidden="true">✦</div>
       <div style="flex:1;min-width:0;max-width:85%">
-        <div class="sp-msg-meta">Spark Studio · demo reply</div>
+        <div class="sp-msg-meta">Spark Studio</div>
         <div class="sp-bubble sp-bubble-ai">
           <div class="sp-shimmer shimmer-bg" data-reply-slot style="height:54px;border-radius:14px"></div>
         </div>
@@ -2524,16 +2548,40 @@ document.addEventListener('DOMContentLoaded', function () {
     feed.appendChild(reply);
     feed.scrollTop = feed.scrollHeight;
 
-    window.setTimeout(() => {
-      const slot = reply.querySelector('[data-reply-slot]');
+    const slot = reply.querySelector('[data-reply-slot]');
+    const meta = reply.querySelector('.sp-msg-meta');
+    const finish = (html) => {
       if (!slot) return;
       slot.classList.remove('sp-shimmer', 'shimmer-bg');
       slot.style.height = '';
       slot.style.borderRadius = '';
-      slot.innerHTML = 'No AI service is connected to the studio yet, so this is a sample reply. The Website Builder works now: open it, describe your site, and export the finished HTML.'
-        + '<div style="margin-top:12px"><button class="sp-btn sp-btn-sm" onclick="switchWorkspaceView(\'builder\')">Open Website Builder</button></div>';
+      slot.innerHTML = html;
       feed.scrollTop = feed.scrollHeight;
-    }, reduced ? 0 : 900);
+    };
+
+    const bridge = window.SparkWebster;
+    if (!bridge?.aiReady()) {
+      if (meta) meta.textContent = 'Spark Studio · AI not connected';
+      finish(spAiSetupNotice);
+      return;
+    }
+
+    try {
+      const history = spChatLog.concat([{ role: 'user', content: text }]);
+      const data = await bridge.aiChat([{ role: 'system', content: spChatSystem }, ...history.slice(-20)], { temperature: 0.7, max_tokens: 900 });
+      const out = String(data?.text || '').trim();
+      if (!out) throw new Error('The AI service returned an empty reply.');
+      spChatLog.push({ role: 'user', content: text }, { role: 'assistant', content: out });
+      if (spChatLog.length > 24) spChatLog.splice(0, spChatLog.length - 24);
+      finish('<div data-ai-text style="white-space:pre-wrap"></div>');
+      const node = reply.querySelector('[data-ai-text]');
+      if (node) node.textContent = out;
+    } catch (err) {
+      if (meta) meta.textContent = 'Spark Studio · error';
+      finish('<b>The AI request failed.</b><br>' + esc(err?.message || 'Unknown error.')
+        + '<div style="margin-top:12px"><button class="sp-btn sp-btn-sm" onclick="window.spGoToWorkerField()">Check Worker settings</button></div>');
+    }
+    feed.scrollTop = feed.scrollHeight;
   };
 
   window.runMockAccountSign = function () {
@@ -2799,6 +2847,147 @@ a{color:inherit}
       + '<script src="https://cdn.jsdelivr.net/npm/lenis@1/dist/lenis.min.js"><\/script>\n'
       + '<script>' + runtime + '<\/script>\n'
       + '</body>\n</html>';
+  };
+
+  /* ---------- 10. Builder: AI writes the blocks through the Worker ---------- */
+  const spSiteSystem = 'You design website content. Reply with one JSON object only. No markdown, no code fences, no text around it.';
+  const spSiteSchema = 'Return JSON with exactly these keys: '
+    + '{"brandName": string, "logo": string, "links": [3 to 5 short nav labels], '
+    + '"headline": string (max 70 chars), "subheadline": string (max 180 chars), "ctaText": string (max 30 chars), '
+    + '"featuresTitle": string, "features": [3 objects {"title","desc"}], '
+    + '"pricingTitle": string, "pricing": [3 to 4 objects {"name","price","desc"}], '
+    + '"productsTitle": string, "products": [3 objects {"name","price","desc"}], '
+    + '"footerCopyright": string, "socials": [2 to 4 names]}. '
+    + 'Write real copy for the user idea. Do not use placeholder text like "Lorem ipsum" or "Sample". Prices must be plausible for the idea.';
+
+  function spParseAiSpec(raw) {
+    let s = String(raw || '').trim();
+    const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/i);
+    if (fence) s = fence[1].trim();
+    const a = s.indexOf('{'), b = s.lastIndexOf('}');
+    if (a !== -1 && b > a) s = s.slice(a, b + 1);
+    try { return JSON.parse(s); } catch { throw new Error('The AI reply was not valid JSON. Try again.'); }
+  }
+
+  function spApplyAiSpec(spec, theme, color) {
+    const text = (v) => (typeof v === 'string' ? v.trim() : '');
+    const list = (v) => (Array.isArray(v) ? v : []);
+    const byId = (id) => websiteState.sections.find((s) => s.id === id);
+    const brand = text(spec.brandName);
+    if (brand) websiteState.brandName = brand;
+    websiteState.theme = theme;
+    websiteState.primaryColor = color;
+
+    const nav = byId('nav');
+    if (nav) {
+      const logo = text(spec.logo) || brand;
+      if (logo) nav.data.logo = logo;
+      const links = list(spec.links).map(text).filter(Boolean).slice(0, 6);
+      if (links.length) nav.data.links = links;
+    }
+    const hero = byId('hero');
+    if (hero) {
+      if (text(spec.headline)) hero.data.headline = text(spec.headline);
+      if (text(spec.subheadline)) hero.data.subheadline = text(spec.subheadline);
+      if (text(spec.ctaText)) hero.data.ctaText = text(spec.ctaText);
+    }
+    const setItems = (sec, raw, keys, max) => {
+      if (!sec) return;
+      const rows = list(raw).map((it) => {
+        const o = {};
+        keys.forEach((k) => { o[k] = text(it && it[k]); });
+        return o;
+      }).filter((o) => keys.some((k) => o[k]));
+      if (rows.length) sec.data.items = rows.slice(0, max);
+    };
+    const features = byId('features');
+    if (features && text(spec.featuresTitle)) features.data.title = text(spec.featuresTitle);
+    setItems(features, spec.features, ['title', 'desc'], 6);
+    const pricing = byId('pricing');
+    if (pricing && text(spec.pricingTitle)) pricing.data.title = text(spec.pricingTitle);
+    setItems(pricing, spec.pricing, ['name', 'price', 'desc'], 6);
+    const products = byId('products');
+    if (products && text(spec.productsTitle)) products.data.title = text(spec.productsTitle);
+    setItems(products, spec.products, ['name', 'price', 'desc'], 8);
+    const footer = byId('footer');
+    if (footer) {
+      if (text(spec.footerCopyright)) footer.data.copyright = text(spec.footerCopyright);
+      const socials = list(spec.socials).map(text).filter(Boolean).slice(0, 5);
+      if (socials.length) footer.data.socials = socials;
+    }
+  }
+
+  window.triggerAiGeneration = async function () {
+    const promptVal = ($('builder-prompt-input')?.value || '').trim();
+    if (!promptVal) {
+      window.showCustomToastSystem?.('Prompt Empty', 'Write what the site is about first.', 'error');
+      return;
+    }
+    const chosenTheme = $('builder-theme-selector')?.value || 'modern';
+    const chosenColor = $('builder-color-selector')?.value || 'indigo';
+    const overlay = $('generation-overlay'), progressBar = $('generation-progress-bar'), percentLabel = $('generation-percent'), logStream = $('generation-log-stream');
+    const log = (t) => {
+      if (!logStream) return;
+      const p = document.createElement('p');
+      p.className = 'text-zinc-400 leading-relaxed';
+      p.textContent = t;
+      logStream.appendChild(p);
+      logStream.scrollTop = logStream.scrollHeight;
+    };
+    const progress = (p) => {
+      if (progressBar) progressBar.style.width = p + '%';
+      if (percentLabel) percentLabel.innerText = p + '%';
+    };
+    const closeOverlay = () => {
+      overlay?.classList.add('pointer-events-none');
+      overlay?.classList.remove('opacity-100');
+      progress(0);
+    };
+    const btn = document.querySelector('#builder-view button[onclick="triggerAiGeneration()"]');
+    if (btn) { btn.disabled = true; btn.textContent = 'Writing with AI...'; }
+
+    overlay?.classList.remove('pointer-events-none');
+    overlay?.classList.add('opacity-100');
+    if (logStream) logStream.innerHTML = '';
+    progress(5);
+
+    const bridge = window.SparkWebster;
+    if (!bridge?.aiReady()) {
+      log('AI is not connected.');
+      closeOverlay();
+      if (btn) { btn.disabled = false; btn.textContent = '✨ Synthesize Blocks'; }
+      window.showCustomToastSystem?.('AI Not Connected', 'Sign in and save your Cloudflare Worker URL in Domain Gateway. The Worker needs AI_API_KEY, AI_BASE_URL and AI_MODEL.', 'error');
+      return;
+    }
+
+    try {
+      log('Sending your idea to the AI model...');
+      progress(20);
+      const userPrompt = 'Idea: ' + promptVal + '\nTheme: ' + chosenTheme + '\nAccent: ' + chosenColor + '\n' + spSiteSchema;
+      const data = await bridge.aiChat([
+        { role: 'system', content: spSiteSystem },
+        { role: 'user', content: userPrompt }
+      ], { temperature: 0.8, max_tokens: 1800 });
+      log('Reply received. Reading the site content...');
+      progress(70);
+      const spec = spParseAiSpec(data?.text);
+      if (!spec || typeof spec !== 'object' || Array.isArray(spec)) throw new Error('The AI reply was not a site object.');
+      spApplyAiSpec(spec, chosenTheme, chosenColor);
+      log('Writing the blocks: navigation, hero, features, pricing, products, footer.');
+      progress(92);
+      renderActiveComponentManagerStack();
+      compileWebsitePreviewCanvas();
+      log('Done. The preview is ready to edit.');
+      progress(100);
+      window.showCustomToastSystem?.('Blueprint Written', 'AI wrote the blocks. Edit any block, then export.', 'success');
+      window.setTimeout(closeOverlay, reduced ? 0 : 500);
+    } catch (err) {
+      log('Error: ' + (err?.message || 'Unknown error.'));
+      closeOverlay();
+      window.showCustomToastSystem?.('AI Generation Failed', err?.message || 'The AI request failed.', 'error');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = '✨ Synthesize Blocks'; }
+    }
   };
 });
 </script>

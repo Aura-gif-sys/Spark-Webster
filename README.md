@@ -12,17 +12,25 @@ Firebase:
 - Sign-in screen with Google, GitHub, Microsoft and Email, built on Firebase SDK 11.10.0. The old demo profile cards are removed; every sign-in is a real Firebase account.
 - Workspace views: AI Chat, Website Builder, Domain Gateway, Firestore Mapping, Compliance.
 - Design and motion layer: dark glass panels, aurora and grid background, film grain, cursor halo, scroll progress bar, animated view changes, and smooth (Lenis-style) wheel scrolling inside every scroll panel. Motion turns off when the system asks for reduced motion.
-- AI Chat: clean message bubbles. The reply is a clearly marked demo reply because no AI service is connected yet.
-- Website Builder: edit six sample blocks, change theme and color, preview, view source, export a standalone HTML file, and send a Publish request through the Worker. The preview is an iframe of the exact exported HTML, so it shows the same styles, reveal animations, and smooth scroll as the downloaded file. The "Synthesize Blocks" button uses built-in sample content. No AI service is connected yet.
+- AI Chat: clean message bubbles. Replies come from a real AI model through the Worker. The chat keeps a short history for follow-up questions. If AI is not set up, the chat says so and links to the Worker URL field.
+- Website Builder: edit six blocks, change theme and color, preview, view source, export a standalone HTML file, and send a Publish request through the Worker. The preview is an iframe of the exact exported HTML, so it shows the same styles, reveal animations, and smooth scroll as the downloaded file. "Synthesize Blocks" asks the Worker's AI model for the site copy (brand name, hero, features, pricing, products, footer) as JSON, then writes it into the blocks with the theme and color you picked. If AI is not set up, it shows an error instead of sample content.
 - Domain Gateway: saves the Cloudflare Worker URL, checks a domain name through the Worker (no fake prices), saves a chosen name to the user profile, and sends an authenticated connection request (Firebase ID token) to the Worker. If no signed-in user or Worker URL exists, the page says so instead of showing fake results.
 - Exported sites: pure-CSS responsive template (no Tailwind CDN), Space Grotesk and Plus Jakarta Sans type, glass cards, scroll reveal, and smooth scroll through Lenis from a CDN with a safe fallback.
 
 Cloudflare:
-- A Cloudflare Worker (`cloudflare-worker.js`) is the secure backend boundary. Expected routes: `/api/health`, `/api/domains/search`, `/api/domains/connect`, `/api/sites/publish`.
-- Never put a Cloudflare API token in the HTML.
-- Worker secrets should hold privileged Cloudflare credentials.
-- The Worker is responsible for authenticated domain, DNS and publishing operations.
+- A Cloudflare Worker (`cloudflare-worker.js`) is the secure backend boundary. Routes: `/api/health`, `/api/ai/chat`, `/api/domains/search`, `/api/domains/connect`, `/api/sites/publish`.
+- Never put a Cloudflare API token or an AI API key in the HTML.
+- Worker secrets should hold privileged Cloudflare credentials and the AI key.
+- The Worker is responsible for authenticated domain, DNS, publishing and AI calls.
+
+AI setup (Worker -> Settings -> Variables):
+- `AI_API_KEY`: your AI provider's API key (a BytePlus ModelArk key also works).
+- `AI_BASE_URL`: the full OpenAI-compatible chat completions URL from your provider's docs.
+- `AI_MODEL`: the model ID from your provider.
+- `ALLOWED_ORIGIN` (optional): your site origin, for CORS.
+
+The Worker sends `{messages, temperature, max_tokens}` to `AI_BASE_URL` with `Authorization: Bearer AI_API_KEY`, and returns `{text}`. The key never goes to the browser. To use AI, the user must sign in and save the Worker URL in Domain Gateway. `/api/health` reports `ai: true` when all three AI settings exist.
 
 The included Worker intentionally does not fake registrar availability, DNS changes, or publishing success. Those are the production integrations to complete with your Cloudflare/registrar account. Its `Authorization: Bearer` header is not verified yet; add Firebase ID token verification in the Worker before production use.
 
-What is still not connected: a real AI model (chat and "Synthesize Blocks" use sample content) and the Cloudflare/registrar calls inside the Worker.
+What is still not connected: the Cloudflare/registrar calls inside the Worker. AI chat and "Synthesize Blocks" work as soon as the Worker has the three AI settings.
