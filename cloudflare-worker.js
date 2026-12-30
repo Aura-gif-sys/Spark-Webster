@@ -86,18 +86,38 @@ export default {
 
     // Serve published sites.
     if (request.method === "GET") {
-      const m = url.pathname.match(/^\/s\/(.+)$/);
+      let siteId = null, subPath = url.pathname;
+      const m = url.pathname.match(/^\/s\/([^/]+)(\/.*)?$/);
       if (m && env && env.SUBMISSIONS) {
-        const id = m[1];
-        let html = await env.SUBMISSIONS.get("html:" + id);
-        if (!html && id.startsWith("share_")) html = await env.SUBMISSIONS.get("share:" + id.slice(6));
+        siteId = m[1];
+        subPath = m[2] || "/";
+        // Redirects.
+        try {
+          const raw = await env.SUBMISSIONS.get("redirects:" + siteId);
+          if (raw) {
+            const rules = JSON.parse(raw);
+            const rule = (rules || []).find((r) => r.from === subPath);
+            if (rule) return new Response(null, {status: rule.code || 301, headers: {"Location": rule.to, ...cors}});
+          }
+        } catch {}
+        let html = await env.SUBMISSIONS.get("html:" + siteId);
+        if (!html && siteId.startsWith("share_")) html = await env.SUBMISSIONS.get("share:" + siteId.slice(6));
         if (html) return new Response(html, {status: 200, headers: {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=300, s-maxage=600", ...cors}});
       }
       const host = (request.headers.get("Host") || "").split(":")[0];
       if (host && host !== url.host && env && env.SUBMISSIONS) {
-        const siteId = await env.SUBMISSIONS.get("domain:" + host);
-        if (siteId) {
-          const html = await env.SUBMISSIONS.get("html:" + siteId);
+        const did = await env.SUBMISSIONS.get("domain:" + host);
+        if (did) {
+          siteId = did; subPath = url.pathname;
+          try {
+            const raw = await env.SUBMISSIONS.get("redirects:" + did);
+            if (raw) {
+              const rules = JSON.parse(raw);
+              const rule = (rules || []).find((r) => r.from === subPath);
+              if (rule) return new Response(null, {status: rule.code || 301, headers: {"Location": rule.to}});
+            }
+          } catch {}
+          const html = await env.SUBMISSIONS.get("html:" + did);
           if (html) return new Response(html, {status: 200, headers: {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=300, s-maxage=600"}});
         }
       }
@@ -287,6 +307,18 @@ export default {
         return new Response(obj.body, {status: 200, headers});
       } catch (e) {
         return json({error: "Storage failed"}, 500, cors);
+      }
+    }
+
+    if (url.pathname === "/api/uptime/check" && request.method === "GET") {
+      const target = (url.searchParams.get("url") || "").trim();
+      if (!/^https?:\/\//.test(target)) return json({error: "valid url is required"}, 400, cors);
+      const t0 = Date.now();
+      try {
+        const r = await fetch(target, { method: "HEAD" });
+        return json({ok: r.ok, status: r.status, ms: Date.now() - t0}, 200, cors);
+      } catch (e) {
+        return json({ok: false, error: String(e && e.message), ms: Date.now() - t0}, 200, cors);
       }
     }
 
@@ -531,6 +563,55 @@ export default {
       return json({submissions: out}, 200, cors);
     }
 
+    if (url.pathname === "/api/redirects" && request.method === "GET") {
+      const auth = request.headers.get("Authorization") || "";
+      const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+      const uid = token ? await verifyFirebaseToken(token, env) : false;
+      if (!uid) return json({error: "Unauthorized"}, 401, cors);
+      const siteId = (url.searchParams.get("siteId") || "").trim();
+      if (!siteId) return json({error: "siteId is required"}, 400, cors);
+      if (!env || !env.SUBMISSIONS) return json({redirects: []}, 200, cors);
+      const raw = await env.SUBMISSIONS.get("redirects:" + siteId);
+      let redirects = []; try { redirects = raw ? JSON.parse(raw) : []; } catch {}
+      return json({redirects}, 200, cors);
+    }
+
+    if (url.pathname === "/api/redirects" && request.method === "POST") {
+      const auth = request.headers.get("Authorization") || "";
+      const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+      const uid = token ? await verifyFirebaseToken(token, env) : false;
+      if (!uid) return json({error: "Unauthorized"}, 401, cors);
+      let body = {}; try { body = await request.json(); } catch {}
+      const siteId = String(body.siteId || "").slice(0, 80);
+      if (!siteId) return json({error: "siteId is required"}, 400, cors);
+      if (!env || !env.SUBMISSIONS) return json({error: "storage unavailable"}, 503, cors);
+      let list = []; try { const raw = await env.SUBMISSIONS.get("redirects:" + siteId); list = raw ? JSON.parse(raw) : []; } catch {}
+      const from = String(body.from || "").slice(0, 200);
+      const to = String(body.to || "").slice(0, 500);
+      const code = body.code === 302 ? 302 : 301;
+      if (!from || !to) return json({error: "from and to are required"}, 400, cors);
+      list = list.filter((r) => r.from !== from);
+      list.push({ from, to, code });
+      await env.SUBMISSIONS.put("redirects:" + siteId, JSON.stringify(list));
+      return json({ok: true, redirects: list}, 200, cors);
+    }
+
+    if (url.pathname === "/api/redirects" && request.method === "DELETE") {
+      const auth = request.headers.get("Authorization") || "";
+      const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+      const uid = token ? await verifyFirebaseToken(token, env) : false;
+      if (!uid) return json({error: "Unauthorized"}, 401, cors);
+      let body = {}; try { body = await request.json(); } catch {}
+      const siteId = String(body.siteId || "").slice(0, 80);
+      const from = String(body.from || "").slice(0, 200);
+      if (!siteId) return json({error: "siteId is required"}, 400, cors);
+      if (!env || !env.SUBMISSIONS) return json({error: "storage unavailable"}, 503, cors);
+      let list = []; try { const raw = await env.SUBMISSIONS.get("redirects:" + siteId); list = raw ? JSON.parse(raw) : []; } catch {}
+      list = list.filter((r) => r.from !== from);
+      await env.SUBMISSIONS.put("redirects:" + siteId, JSON.stringify(list));
+      return json({ok: true, redirects: list}, 200, cors);
+    }
+
     if (url.pathname === "/api/health") {
       return json({ok: true, service: "spark-webster-cloudflare-api", ai: !!(env.AI_API_KEY) && !!env.AI_BASE_URL && !!env.AI_MODEL}, 200, cors);
     }
@@ -714,7 +795,22 @@ export default {
     }
 
     return json({error: "Not found"}, 404, cors);
-  }
+  },
+  async scheduled(event, env, ctx) {
+    if (!env || !env.SUBMISSIONS) return;
+    try {
+      const list = await env.SUBMISSIONS.list({prefix: "uptime:"});
+      for (const k of (list.keys || [])) {
+        const url = await env.SUBMISSIONS.get(k.name);
+        if (!url) continue;
+        const t0 = Date.now();
+        let ok = false, status = 0;
+        try { const r = await fetch(url, {method: "HEAD"}); ok = r.ok; status = r.status; } catch {}
+        const rec = JSON.stringify({url, ok, status, ms: Date.now() - t0, checkedAt: new Date().toISOString()});
+        await env.SUBMISSIONS.put("uptimeresult:" + k.name, rec, {expirationTtl: 2592000});
+      }
+    } catch {}
+  },
 };
 
 export function __resetFirebaseKeysForTests() { cachedKeys = null; cachedAt = 0; }

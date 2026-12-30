@@ -2830,7 +2830,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
       if (s.type === 'hero') {
         const fx = (d.effect || 'none').toLowerCase();
-        const heroImg = d.image ? '<div class="hero-img" data-reveal><img src="' + sparkEsc(d.image) + '" alt=""></div>' : '';
+        const heroImg = d.image ? '<div class="hero-img" data-reveal><img src="' + sparkEsc(d.image) + '" alt="" loading="lazy"></div>' : '';
         const fxCvs = fx !== 'none' ? '<canvas class="hero-fx" data-fx="' + sparkEsc(fx) + '" style="position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none"></canvas>' : '';
         parts.push('<header class="hero" id="top" style="position:relative;overflow:hidden">' + fxCvs + heroImg + '<div style="position:relative;z-index:1"><div class="eyebrow" data-reveal>✦ ' + sparkEsc(state.brandName) + '</div>'
           + '<h1 data-reveal data-field="headline">' + sparkEsc(d.headline) + '</h1><p data-reveal data-field="subheadline">' + sparkEsc(d.subheadline) + '</p>'
@@ -2853,7 +2853,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
       if (s.type === 'products') {
         const cards = (d.items || []).map((it) => {
-          return '<article class="card" data-reveal><div class="thumb" style="position:relative"><span class="badge">' + sparkEsc(it.price) + '</span>' + (it.image ? '<img src="' + sparkEsc(it.image) + '" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">' : '') + '</div>'
+          return '<article class="card" data-reveal><div class="thumb" style="position:relative"><span class="badge">' + sparkEsc(it.price) + '</span>' + (it.image ? '<img src="' + sparkEsc(it.image) + '" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">' : '') + '</div>'
           + '<h3>' + sparkEsc(it.name) + '</h3><p>' + sparkEsc(it.desc) + '</p></article>';
         }).join('');
         parts.push('<section class="section" id="products"><div class="wrap"><div class="kicker" data-reveal>Collection</div>'
@@ -3377,7 +3377,13 @@ a{color:inherit}
       let html = _baseGen.apply(this, arguments);
       // SEO tags
       const favicon = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="%234f46e5"/><text x="16" y="22" font-size="18" text-anchor="middle" fill="white" font-family="sans-serif">' + (websiteState.brandName || 'W').charAt(0) + '</text></svg>');
-      const seo = '<meta name="twitter:card" content="summary_large_image">\n'
+      const _seo = websiteState.seo || {};
+      const seo = (_seo.title ? '<title>' + sparkEsc(_seo.title) + '</title>\n' : '') +
+        (_seo.description ? '<meta name="description" content="' + sparkEsc(_seo.description) + '">\n' : '') +
+        (_seo.ogImage ? '<meta property="og:image" content="' + sparkEsc(_seo.ogImage) + '">\n' : '') +
+        '<meta property="og:title" content="' + sparkEsc(_seo.title || websiteState.brandName || 'Site') + '">\n' +
+        '<meta property="og:description" content="' + sparkEsc(_seo.description || '') + '">\n' +
+        '<meta name="twitter:card" content="summary_large_image">\n'
         + '<meta name="robots" content="index, follow">\n'
         + '<meta name="theme-color" content="' + (websiteState.brandKit?.primary || '#4f46e5') + '">\n'
         + '<link rel="icon" href="' + favicon + '">\n'
@@ -3867,6 +3873,176 @@ a{color:inherit}
   window.addEventListener('error', (e) => { window.spErrorLog.push({ msg: e.message, at: new Date().toISOString() }); if (window.spErrorLog.length > 50) window.spErrorLog.shift(); });
   window.spShowErrors = function () { console.table(window.spErrorLog); window.showCustomToastSystem?.('Errors', window.spErrorLog.length + ' captured. See console.', 'info'); };
 
+  window.spSEOEditor = function () {
+    const title = prompt('SEO title:', (websiteState.seo && websiteState.seo.title) || websiteState.brandName || '');
+    if (title === null) return;
+    const description = prompt('Meta description:', (websiteState.seo && websiteState.seo.description) || '');
+    if (description === null) return;
+    const ogImage = prompt('OG image URL (optional):', (websiteState.seo && websiteState.seo.ogImage) || '');
+    if (ogImage === null) return;
+    websiteState.seo = { title, description, ogImage };
+    window.showCustomToastSystem?.('SEO updated', 'Meta tags will be included on publish.', 'success');
+  };
+
+  window.spDevicePreview = function () {
+    const mode = prompt('Preview device: 1=mobile (375px), 2=tablet (768px), 3=desktop (1280px)', '1');
+    const widths = { '1': 375, '2': 768, '3': 1280 };
+    const w = widths[mode];
+    if (!w) return;
+    const frame = document.querySelector('iframe.preview-frame, #preview-iframe, iframe');
+    if (frame) { frame.style.width = w + 'px'; frame.style.maxWidth = '100%'; frame.style.margin = '0 auto'; window.showCustomToastSystem?.('Preview', w + 'px width set.', 'success'); }
+    else window.showCustomToastSystem?.('No preview iframe found', '', 'info');
+  };
+
+  window.spBrokenLinks = async function () {
+    const html = (typeof generateWebsiteRawHtmlString === 'function') ? generateWebsiteRawHtmlString() : '';
+    const urls = Array.from(html.matchAll(/href="([^"]+)"/g)).map((m) => m[1]).filter((u) => /^https?:\/\//.test(u));
+    if (!urls.length) { window.showCustomToastSystem?.('No external links found', '', 'info'); return; }
+    window.showCustomToastSystem?.('Checking links', urls.length + ' links...', 'info');
+    let bad = 0;
+    for (const u of urls) {
+      try { const r = await fetch(u, { method: 'HEAD', mode: 'no-cors' }); if (!r.ok && r.type !== 'opaque') bad++; } catch { bad++; }
+    }
+    window.showCustomToastSystem?.('Link check done', bad + ' possibly broken of ' + urls.length, bad ? 'error' : 'success');
+  };
+
+  window.spExportReact = function () {
+    const html = (typeof generateWebsiteRawHtmlString === 'function') ? generateWebsiteRawHtmlString() : '';
+    const comp = 'export default function Site() {\n  return (\n    <div dangerouslySetInnerHTML={{ __html: ' + JSON.stringify(html) + ' }} />\n  );\n}\n';
+    const blob = new Blob([comp], { type: 'text/plain' });
+    const u = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = u; a.download = (websiteState.brandName || 'site').toLowerCase().replace(/\s+/g, '-') + '.jsx'; a.click(); URL.revokeObjectURL(u);
+    window.showCustomToastSystem?.('Exported', 'React component downloaded.', 'success');
+  };
+
+  window.spExportZip = function () {
+    const html = (typeof generateWebsiteRawHtmlString === 'function') ? generateWebsiteRawHtmlString() : '';
+    const files = [
+      { name: (websiteState.brandName || 'site').toLowerCase().replace(/\s+/g, '-') + '.html', content: html },
+      { name: 'sitemap.xml', content: '<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>./</loc></url></urlset>' },
+      { name: 'robots.txt', content: 'User-agent: *\nAllow: /\n' }
+    ];
+    // Minimal ZIP (stored, uncompressed) writer.
+    const enc = new TextEncoder();
+    const parts = []; const central = []; let offset = 0;
+    const crcTable = (() => { const t = new Uint32Array(256); for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); t[i] = c >>> 0; } return t; })();
+    const crc32 = (data) => { let c = 0xFFFFFFFF; for (let i = 0; i < data.length; i++) c = crcTable[(c ^ data[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+    for (const f of files) {
+      const data = enc.encode(f.content);
+      const nameBytes = enc.encode(f.name);
+      const crc = crc32(data);
+      const local = new Uint8Array(30 + nameBytes.length);
+      const dv = new DataView(local.buffer);
+      dv.setUint32(0, 0x04034b50, true); dv.setUint16(4, 20, true); dv.setUint16(6, 0, true); dv.setUint16(8, 0, true);
+      dv.setUint16(10, 0, true); dv.setUint16(12, 0, true); dv.setUint32(14, crc, true); dv.setUint32(18, data.length, true); dv.setUint32(22, data.length, true); dv.setUint16(26, nameBytes.length, true); dv.setUint16(28, 0, true);
+      local.set(nameBytes, 30);
+      parts.push(local, data);
+      const cdir = new Uint8Array(46 + nameBytes.length);
+      const cdv = new DataView(cdir.buffer);
+      cdv.setUint32(0, 0x02014b50, true); cdv.setUint16(4, 20, true); cdv.setUint16(6, 20, true); cdv.setUint16(8, 0, true); cdv.setUint16(10, 0, true);
+      cdv.setUint16(12, 0, true); cdv.setUint16(14, 0, true); cdv.setUint32(16, crc, true); cdv.setUint32(20, data.length, true); cdv.setUint32(24, data.length, true); cdv.setUint16(28, nameBytes.length, true); cdv.setUint16(30, 0, true); cdv.setUint16(32, 0, true); cdv.setUint16(34, 0, true); cdv.setUint16(36, 0, true); cdv.setUint32(38, 0, true); cdv.setUint32(42, offset, true);
+      cdir.set(nameBytes, 46);
+      central.push(cdir);
+      offset += local.length + data.length;
+    }
+    const centralStart = offset;
+    let centralSize = 0; central.forEach((c) => centralSize += c.length);
+    const eocd = new Uint8Array(22);
+    const edv = new DataView(eocd.buffer);
+    edv.setUint32(0, 0x06054b50, true); edv.setUint16(4, 0, true); edv.setUint16(6, 0, true); edv.setUint16(8, files.length, true); edv.setUint16(10, files.length, true); edv.setUint32(12, centralSize, true); edv.setUint32(16, centralStart, true); edv.setUint16(20, 0, true);
+    const all = [...parts, ...central, eocd];
+    const total = all.reduce((n, a) => n + a.length, 0);
+    const out = new Uint8Array(total); let pos = 0;
+    all.forEach((a) => { out.set(a, pos); pos += a.length; });
+    const blob = new Blob([out], { type: 'application/zip' });
+    const u = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = u; a.download = (websiteState.brandName || 'site').toLowerCase().replace(/\s+/g, '-') + '.zip'; a.click(); URL.revokeObjectURL(u);
+    window.showCustomToastSystem?.('Exported', 'ZIP downloaded.', 'success');
+  };
+
+  window.spSchedulePublish = function () {
+    const when = prompt('Publish in how many minutes? (0 = now)', '5');
+    if (when === null) return;
+    const mins = parseInt(when, 10);
+    if (isNaN(mins) || mins < 0) { window.showCustomToastSystem?.('Invalid', '', 'error'); return; }
+    if (mins === 0) { window.spMarkPublished?.(); window.showCustomToastSystem?.('Published', 'Now.', 'success'); return; }
+    window.showCustomToastSystem?.('Scheduled', 'Will publish in ' + mins + ' min (keep this tab open).', 'info');
+    setTimeout(() => { try { window.spMarkPublished?.(); window.showCustomToastSystem?.('Published', 'Scheduled publish done.', 'success'); } catch (e) {} }, mins * 60000);
+  };
+
+  window.spRedirects = function () {
+    let list = [];
+    try { list = JSON.parse(localStorage.getItem('webster_redirects') || '[]'); } catch {}
+    const action = prompt('Redirects:\n' + (list.map((r, i) => (i + 1) + '. ' + r.from + ' -> ' + r.to + ' (' + r.code + ')').join('\n') || '(none)') + '\n\nType "add" to add, "del N" to delete, or blank to close:', '');
+    if (!action) return;
+    if (action === 'add') {
+      const from = prompt('From path (e.g. /old):'); if (!from) return;
+      const to = prompt('To path/URL:'); if (!to) return;
+      const code = prompt('Status code (301 or 302):', '301');
+      list.push({ from, to, code: code === '302' ? 302 : 301 });
+      localStorage.setItem('webster_redirects', JSON.stringify(list));
+      window.showCustomToastSystem?.('Redirect added', from + ' -> ' + to, 'success');
+    } else if (action.startsWith('del')) {
+      const n = parseInt(action.split(' ')[1], 10) - 1;
+      if (isNaN(n) || n < 0 || n >= list.length) { window.showCustomToastSystem?.('Invalid index', '', 'error'); return; }
+      const r = list.splice(n, 1)[0];
+      localStorage.setItem('webster_redirects', JSON.stringify(list));
+      window.showCustomToastSystem?.('Deleted', r.from + ' -> ' + r.to, 'success');
+    }
+  };
+
+  window.spLighthouse = async function () {
+    const url = prompt('URL to check (public):', 'https://example.com');
+    if (!url) return;
+    window.showCustomToastSystem?.('Running Lighthouse', 'via PageSpeed Insights...', 'info');
+    try {
+      const api = 'https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=' + encodeURIComponent(url) + '&category=performance&category=accessibility&category=seo';
+      const r = await fetch(api);
+      const j = await r.json();
+      const cats = j.lighthouseResult && j.lighthouseResult.categories;
+      if (!cats) throw new Error('No result');
+      const perf = Math.round((cats.performance?.score || 0) * 100);
+      const acc = Math.round((cats.accessibility?.score || 0) * 100);
+      const seo = Math.round((cats.seo?.score || 0) * 100);
+      window.showCustomToastSystem?.('Lighthouse', 'Perf ' + perf + ' / A11y ' + acc + ' / SEO ' + seo, 'success');
+    } catch (e) { window.showCustomToastSystem?.('Lighthouse failed', e?.message || '', 'error'); }
+  };
+
+  window.spABTest = function () {
+    const variants = (websiteState.abVariants && websiteState.abVariants.length) ? websiteState.abVariants : ['A', 'B'];
+    const pick = variants[Math.floor(Math.random() * variants.length)];
+    websiteState.abActive = pick;
+    window.showCustomToastSystem?.('A/B variant', 'Showing variant ' + pick, 'info');
+  };
+
+  window.spI18n = function () {
+    const langs = (websiteState.languages && websiteState.languages.length) ? websiteState.languages : ['en'];
+    const cur = websiteState.lang || 'en';
+    const next = langs[(langs.indexOf(cur) + 1) % langs.length];
+    websiteState.lang = next;
+    window.showCustomToastSystem?.('Language', 'Switched to ' + next, 'success');
+  };
+
+  window.spUptime = async function () {
+    const url = prompt('URL to ping:', 'https://example.com');
+    if (!url) return;
+    const t0 = Date.now();
+    try {
+      const r = await fetch(url, { method: 'HEAD', mode: 'no-cors' });
+      const ms = Date.now() - t0;
+      window.showCustomToastSystem?.('Uptime', url + ' responded in ' + ms + 'ms', 'success');
+    } catch (e) {
+      window.showCustomToastSystem?.('Uptime', url + ' unreachable: ' + (e?.message || ''), 'error');
+    }
+  };
+
+  window.spTeamInvite = function () {
+    const email = prompt('Invite teammate by email:');
+    if (!email) return;
+    const list = JSON.parse(localStorage.getItem('webster_team') || '[]');
+    if (!list.includes(email)) list.push(email);
+    localStorage.setItem('webster_team', JSON.stringify(list));
+    window.showCustomToastSystem?.('Invited', email + ' added (local list; wire backend for real invites).', 'info');
+  };
+
   window.spCommandPalette = function () {
     const cmds = [
       ['Undo', () => window.spUndo?.()],
@@ -3881,7 +4057,19 @@ a{color:inherit}
       ['Publish history', () => window.spShowVersions?.()],
       ['Load submissions', () => window.spLoadSubmissions?.()],
       ['Export data', () => window.spExportData?.()],
-      ['List sites', () => window.spListSites?.()]
+      ['List sites', () => window.spListSites?.()],
+      ['SEO editor', () => window.spSEOEditor?.()],
+      ['Device preview', () => window.spDevicePreview?.()],
+      ['Broken links', () => window.spBrokenLinks?.()],
+      ['Export React', () => window.spExportReact?.()],
+      ['Export ZIP', () => window.spExportZip?.()],
+      ['Schedule publish', () => window.spSchedulePublish?.()],
+      ['Redirects', () => window.spRedirects?.()],
+      ['Lighthouse', () => window.spLighthouse?.()],
+      ['A/B test', () => window.spABTest?.()],
+      ['Language', () => window.spI18n?.()],
+      ['Uptime check', () => window.spUptime?.()],
+      ['Invite teammate', () => window.spTeamInvite?.()]
     ];
     const pick = prompt('Command palette:\n' + cmds.map((c, i) => (i + 1) + '. ' + c[0]).join('\n') + '\n\nEnter number:');
     const idx = parseInt(pick, 10) - 1;
