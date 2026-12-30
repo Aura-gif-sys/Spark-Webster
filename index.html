@@ -757,12 +757,26 @@
                 }
             } catch (error) {
                 showNotification(`Database synchronization offline: ${error.message}`, 'error');
-                throw error;
+                // Keep the session usable even if Firestore is unavailable.
             }
         }
 
         async function fetchAndApplyUserData(uid) {
             syncStatusText.textContent = "Syncing Real-time Ledger...";
+
+            const applyAuthFallback = () => {
+                const user = auth.currentUser;
+                const name = (user && (user.displayName || user.email)) || "Explorer";
+                profileNameInput.value = name;
+                helloUserGreeting.textContent = name;
+                userEmailDisplay.textContent = (user && user.email) || "";
+                userUidDisplay.textContent = (user && user.uid) || uid;
+                userDomainDisplay.textContent = "None mapped";
+                userCfStatusDisplay.textContent = "Disconnected";
+                document.getElementById('cf-management-card').classList.add('hidden');
+                syncStatusText.textContent = "Local profile (Firestore unavailable)";
+                syncStatusText.className = "text-xs px-2.5 py-0.5 rounded-full bg-amber-950 text-amber-400 border border-amber-800/50";
+            };
 
             try {
                 const docSnap = await getDoc(doc(db, "users", uid));
@@ -794,9 +808,12 @@
                     }
                     syncStatusText.textContent = "Cloud Synchronized";
                     syncStatusText.className = "text-xs px-2.5 py-0.5 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-800/50";
+                } else {
+                    // No Firestore record (rules blocked or first sign-in): use auth profile.
+                    applyAuthFallback();
                 }
             } catch (error) {
-                syncStatusText.textContent = "Sync Failure";
+                applyAuthFallback();
             }
         }
 
