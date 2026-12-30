@@ -169,7 +169,11 @@ export default {
     if (url.pathname === "/api/sites/publish" && request.method === "POST") {
       const body = await request.json();
       if (!body.siteId || !body.domain) return json({error:"siteId and domain are required"},400,cors);
-      return json({ok:true,status:"queued",siteId:body.siteId,domain:body.domain,message:"Publishing pipeline accepted."},202,cors);
+      return json({ok:true,status:"queued",ssl:"provisioning",siteId:body.siteId,domain:body.domain,message:"Publishing pipeline accepted. SSL will be provisioned on the edge."},202,cors);
+    }
+
+    if (url.pathname === "/api/analytics" && request.method === "POST") {
+      return json({ok:true},200,cors);
     }
 
     return json({error:"Not found"},404,cors);

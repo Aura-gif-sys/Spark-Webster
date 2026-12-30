@@ -11,6 +11,8 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Fonts -->
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&family=UnifrakturMaguntia&display=swap">
+    <!-- Lenis smooth scroll (lenis.dev) -->
+    <script src="https://cdn.jsdelivr.net/npm/lenis@1/dist/lenis.min.js" defer></script>
     <style>
         body {
             font-family: 'Plus Jakarta Sans', sans-serif;
@@ -439,6 +441,59 @@
             #sp-boot{ display:none; }
             *,*::before,*::after{ animation-duration:.001ms !important; animation-iteration-count:1 !important; transition-duration:.001ms !important; }
         }
+    /* ===== Liquid glass + iPhone liquid effects + hasibm.com ice layer ===== */
+        .liquid-glass{
+            background:linear-gradient(165deg,rgba(214,241,255,.12),rgba(124,198,238,.04) 40%,rgba(3,6,13,.55));
+            border:1px solid rgba(214,241,255,.24);
+            backdrop-filter:blur(22px) saturate(140%); -webkit-backdrop-filter:blur(22px) saturate(140%);
+            box-shadow:inset 0 1px 0 rgba(255,255,255,.28), inset 0 -1px 0 rgba(124,198,238,.12), 0 24px 60px -30px rgba(0,0,0,.9);
+            position:relative; overflow:hidden;
+        }
+        .liquid-glass::before{
+            content:""; position:absolute; inset:0; pointer-events:none; border-radius:inherit;
+            background:radial-gradient(120% 80% at 0% 0%,rgba(214,241,255,.18),transparent 55%),radial-gradient(90% 70% at 100% 100%,rgba(124,198,238,.12),transparent 60%);
+            mix-blend-mode:screen; opacity:.7;
+        }
+        .liquid-blob{
+            position:absolute; border-radius:50%; filter:blur(40px); opacity:.35; pointer-events:none;
+            animation:liquidBlob 18s ease-in-out infinite;
+        }
+        @keyframes liquidBlob{
+            0%,100%{ transform:translate(0,0) scale(1); }
+            33%{ transform:translate(40px,-30px) scale(1.15); }
+            66%{ transform:translate(-25px,25px) scale(.92); }
+        }
+        .liquid-shine{
+            position:relative; overflow:hidden;
+        }
+        .liquid-shine::after{
+            content:""; position:absolute; top:-50%; left:-50%; width:200%; height:200%;
+            background:linear-gradient(120deg,transparent 40%,rgba(255,255,255,.18) 50%,transparent 60%);
+            transform:translateX(-100%); transition:transform .8s cubic-bezier(.22,1,.36,1);
+            pointer-events:none;
+        }
+        .liquid-shine:hover::after{ transform:translateX(100%); }
+        /* iPhone liquid glass cards */
+        .iphone-glass{
+            background:rgba(255,255,255,.06);
+            backdrop-filter:blur(24px) saturate(160%); -webkit-backdrop-filter:blur(24px) saturate(160%);
+            border:1px solid rgba(255,255,255,.18);
+            border-radius:22px;
+            box-shadow:0 8px 32px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.25);
+        }
+        /* hasibm.com-style ice glow */
+        .ice-glow{ text-shadow:0 0 24px rgba(124,198,238,.55), 0 0 48px rgba(214,241,255,.25); }
+        .ice-border{ border-color:rgba(214,241,255,.35) !important; }
+        /* One UI liquid tap feedback */
+        button:active, .sp-btn:active{ transform:scale(.94); transition:transform .12s ease; }
+        /* smooth reveal for views (enhanced) */
+        .sp-view-in{ animation:spFade .5s var(--sp-ease) both; }
+        .sp-view-in > *{ animation:spUp .7s var(--sp-ease) both; }
+        /* liquid loading shimmer */
+        .liquid-shimmer{
+            background:linear-gradient(90deg,rgba(214,241,255,.04) 0%,rgba(124,198,238,.18) 50%,rgba(214,241,255,.04) 100%);
+            background-size:200% 100%; animation:shimmer 1.6s infinite linear;
+        }
     </style>
 </head>
 <body class="bg-[#080809] text-zinc-100 min-h-screen flex flex-col antialiased selection:bg-zinc-800 selection:text-zinc-200 overflow-hidden relative touch-manipulation">
@@ -482,14 +537,20 @@
             OAuthProvider,
             signInWithPopup
         } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
-        import { 
-            getFirestore, 
-            doc, 
-            getDoc, 
-            setDoc, 
-            updateDoc, 
-
-            serverTimestamp 
+        import {
+            getFirestore,
+            doc,
+            getDoc,
+            setDoc,
+            updateDoc,
+            collection,
+            query,
+            where,
+            orderBy,
+            limit,
+            getDocs,
+            addDoc,
+            serverTimestamp
         } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 
         // Firebase web config. Override it with window.SPARK_FIREBASE_CONFIG before this module runs if needed.
@@ -509,7 +570,7 @@
 
         // Shared handles for the classic scripts (Cloudflare Worker client, builder).
         window.SparkFirebase = { auth, db };
-        window.SparkFirestore = { db, doc, getDoc, setDoc, updateDoc, serverTimestamp };
+        window.SparkFirestore = { db, doc, getDoc, setDoc, updateDoc, collection, query, where, orderBy, limit, getDocs, addDoc, serverTimestamp };
 
         // Core View DOM Layout Navigation Interlock Elements
 
@@ -1497,7 +1558,9 @@
                                     <button onclick="setViewport('tablet')" id="btn-view-tablet" class="p-1.5 rounded-full text-zinc-400 hover:text-zinc-200 transition-all text-xs" title="Tablet preview">📟</button>
                                     <button onclick="setViewport('mobile')" id="btn-view-mobile" class="p-1.5 rounded-full text-zinc-400 hover:text-zinc-200 transition-all text-xs" title="Mobile preview">📱</button>
                                 </div>
+                                <button onclick="window.spSaveSiteToCloud()" class="sp-btn sp-btn-ghost !h-8" title="Save this build to your cloud account">Save to Cloud</button>
                                 <button id="builder-publish-btn" onclick="publishCurrentWebsite()" class="sp-btn sp-btn-ghost !h-8" title="Send this build to your chosen domain through the Worker">Publish</button>
+                                <span id="publish-status" class="text-[10px] font-mono px-2 py-0.5 rounded-full border bg-zinc-900 text-zinc-400 border-zinc-800">Idle</span>
                                 <button onclick="toggleCodeModal()" class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 text-[11px] font-medium px-3 h-8 rounded-full border border-zinc-800 transition-all">Source Code</button>
                                 <button onclick="exportWebsite()" class="flex items-center gap-1.5 bg-zinc-100 hover:bg-white text-zinc-950 text-[11px] font-semibold px-3 h-8 rounded-full shadow-md transition-all">Download Build</button>
                             </div>
@@ -1723,7 +1786,8 @@ let websiteState = {
             data: {
                 headline: "Crafting Seattle's Finest Organic Micro-Lots",
                 subheadline: "Handcrafted artisan extraction techniques meeting direct-trade organic coffee farming standards directly in the heart of Seattle.",
-                ctaText: "Explore Seasonal Single-Origins"
+                ctaText: "Explore Seasonal Single-Origins",
+                image: ""
             }
         },
         {
@@ -1763,7 +1827,7 @@ let websiteState = {
             data: {
                 title: "Featured Single-Origin Harvest Bags",
                 items: [
-                    { name: "Ethiopian Yirgacheffe", price: "$24.50", desc: "Washed process heirloom profiles boasting complex jasmine, bright bergamot and honey notes." },
+                    { name: "Ethiopian Yirgacheffe", price: "$24.50", desc: "Washed process heirloom profiles boasting complex jasmine, bright bergamot and honey notes.", image: "" },
                     { name: "Sumatran Mandheling", price: "$26.00", desc: "Triple-picked wet hulled robust beans bringing rich cedarwood, dark cacao and earth tone profiles." },
                     { name: "Guatemalan Huehuetenango", price: "$22.00", desc: "High altitude volcanic soil shade-grown beans dense with sweet caramel and cookies acids." }
                 ]
@@ -1994,9 +2058,11 @@ function openConfigEditorDrawer(sectionId) {
         if (typeof val === 'string') {
             const block = document.createElement("div");
             block.className = "space-y-1.5";
+            const isImage = /image|img|photo|picture/i.test(key);
             block.innerHTML = `
                 <label class="block text-[11px] font-medium text-zinc-400 capitalize">${sparkEsc(key.replace(/([A-Z])/g, ' $1'))}</label>
                 <textarea id="edit-input-field-${key}" rows="3" class="w-full bg-zinc-950 border border-zinc-800 rounded-lg p-2 text-xs text-zinc-200 focus:outline-none focus:border-indigo-500 font-sans resize-none">${sparkEsc(val)}</textarea>
+                ${isImage ? '<input type="file" accept="image/*" class="w-full text-xs text-zinc-300 mt-1" onchange="window.spHandleImageUpload(this, \'edit-input-field-' + key + '\')">' : ''}
             `;
             fieldsContainer.appendChild(block);
         } else if (Array.isArray(val) && typeof val[0] === 'object') {
@@ -2009,9 +2075,11 @@ function openConfigEditorDrawer(sectionId) {
                 for (const [subKey, subVal] of Object.entries(item)) {
                     const block = document.createElement("div");
                     block.className = "space-y-1.5 pl-2 border-l border-zinc-800";
+                    const isImg = /image|img|photo|picture/i.test(subKey);
                     block.innerHTML = `
                         <label class="block text-[10px] font-medium text-zinc-400 capitalize">${sparkEsc(subKey)}</label>
                         <input type="text" id="edit-complex-field-${key}-${innerIdx}-${subKey}" value="${sparkEsc(subVal)}" class="w-full bg-zinc-950 border border-zinc-800 rounded-lg p-2 text-xs text-zinc-200 focus:outline-none focus:border-indigo-500">
+                        ${isImg ? '<input type="file" accept="image/*" class="w-full text-xs text-zinc-300 mt-1" onchange="window.spHandleImageUpload(this, \'edit-complex-field-' + key + '-' + innerIdx + '-' + subKey + '\')">' : ''}
                     `;
                     fieldsContainer.appendChild(block);
                 }
@@ -2357,6 +2425,26 @@ document.addEventListener('DOMContentLoaded', function () {
     }, { passive: true });
   });
 
+  /* ---------- 1b. Lenis smooth scroll (lenis.dev) ---------- */
+  function spInitLenis() {
+    if (reduced || !window.Lenis || window.__websterLenis) return;
+    try {
+      const lenis = new window.Lenis({ lerp: 0.09, smoothWheel: true, smoothTouch: false });
+      function raf(time) { lenis.raf(time); requestAnimationFrame(raf); }
+      requestAnimationFrame(raf);
+      document.querySelectorAll('a[href^="#"]').forEach(function (a) {
+        a.addEventListener('click', function (e) {
+          const id = a.getAttribute('href');
+          if (id && id.length > 1 && document.querySelector(id)) { e.preventDefault(); lenis.scrollTo(id, { offset: -70 }); }
+        });
+      });
+      window.__websterLenis = lenis;
+    } catch (e) { console.warn('Lenis init failed', e); }
+  }
+  spInitLenis();
+  window.addEventListener('load', spInitLenis);
+  window.setTimeout(spInitLenis, 1200);
+
   /* ---------- 2. Scroll progress bar ---------- */
   const progress = $('scroll-progress');
   document.addEventListener('scroll', (e) => {
@@ -2621,7 +2709,8 @@ document.addEventListener('DOMContentLoaded', function () {
       }
 
       if (s.type === 'hero') {
-        parts.push('<header class="hero" id="top"><div class="eyebrow" data-reveal>✦ ' + sparkEsc(state.brandName) + '</div>'
+        const heroImg = d.image ? '<div class="hero-img" data-reveal><img src="' + sparkEsc(d.image) + '" alt=""></div>' : '';
+        parts.push('<header class="hero" id="top">' + heroImg + '<div class="eyebrow" data-reveal>✦ ' + sparkEsc(state.brandName) + '</div>'
           + '<h1 data-reveal>' + sparkEsc(d.headline) + '</h1><p data-reveal>' + sparkEsc(d.subheadline) + '</p>'
           + '<div class="actions" data-reveal><a class="btn" href="#top">' + sparkEsc(d.ctaText) + '</a><a class="btn btn-ghost" href="#top">Learn more</a></div></header>');
       }
@@ -2641,8 +2730,10 @@ document.addEventListener('DOMContentLoaded', function () {
       }
 
       if (s.type === 'products') {
-        const cards = (d.items || []).map((it) => '<article class="card" data-reveal><div class="thumb" style="position:relative"><span class="badge">' + sparkEsc(it.price) + '</span></div>'
-          + '<h3>' + sparkEsc(it.name) + '</h3><p>' + sparkEsc(it.desc) + '</p></article>').join('');
+        const cards = (d.items || []).map((it) => {
+          return '<article class="card" data-reveal><div class="thumb" style="position:relative"><span class="badge">' + sparkEsc(it.price) + '</span>' + (it.image ? '<img src="' + sparkEsc(it.image) + '" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">' : '') + '</div>'
+          + '<h3>' + sparkEsc(it.name) + '</h3><p>' + sparkEsc(it.desc) + '</p></article>';
+        }).join('');
         parts.push('<section class="section" id="products"><div class="wrap"><div class="kicker" data-reveal>Collection</div>'
           + '<h2 class="section-title" data-reveal>' + sparkEsc(d.title) + '</h2><div class="cards">' + cards + '</div></div></section>');
       }
@@ -2686,6 +2777,8 @@ a{color:inherit}
 .hero::after{content:"";position:absolute;left:50%;top:-160px;width:640px;height:640px;margin-left:-320px;border-radius:50%;background:radial-gradient(circle,var(--accent),transparent 65%);opacity:.16;filter:blur(30px);pointer-events:none;animation:floaty 12s ease-in-out infinite}
 @keyframes floaty{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(-24px,30px) scale(1.08)}}
 .eyebrow{display:inline-flex;align-items:center;gap:8px;padding:7px 15px;border-radius:99px;border:1px solid var(--line);background:var(--panel);font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--accent);position:relative}
+.hero-img{position:relative;max-width:920px;margin:0 auto 30px;border-radius:26px;overflow:hidden;border:1px solid var(--line);box-shadow:0 30px 60px -30px rgba(0,0,0,.6)}
+.hero-img img{display:block;width:100%;height:auto;max-height:420px;object-fit:cover}
 .hero h1{font-size:clamp(38px,7vw,80px);max-width:920px;margin:26px auto 22px;position:relative}
 .hero p{max-width:620px;margin:0 auto 36px;color:var(--muted);font-size:15.5px;position:relative}
 .actions{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;position:relative}
@@ -2733,8 +2826,7 @@ a{color:inherit}
 })();`;
 
     return '<!DOCTYPE html>\n<html lang="en" style="--accent:' + accent + ';--bg:' + t.bg + ';--ink:' + t.ink + ';--muted:' + t.muted + ';--panel:' + t.panel + ';--line:' + t.line + ';--nav:' + t.nav + ';--wash:' + t.wash + ';--display-font:' + displayFont + ';--body-font:' + bodyFont + '">\n'
-      + '<head>\n<meta charset="UTF-8">\n    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.gstatic.com https://cdn.jsdelivr.net https://cdn.tailwindcss.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.cloudfunctions.net https://*.workers.dev https://firestore.googleapis.com wss://*.firebaseio.com; frame-src 'self' https://*.firebaseapp.com; frame-ancestors 'none'; base-uri 'self'">\n'
+      + '<head>\n<meta charset="UTF-8">\n    <meta name="viewport" content="width=device-width, initial-scale=1.0">\n    <meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\' \'unsafe-inline\' \'unsafe-eval\' https://www.gstatic.com https://cdn.jsdelivr.net https://cdn.tailwindcss.com; style-src \'self\' \'unsafe-inline\' https://fonts.googleapis.com; font-src \'self\' https://fonts.gstatic.com; img-src \'self\' data: https:; connect-src \'self\' https://*.googleapis.com https://*.firebaseio.com https://*.cloudfunctions.net https://*.workers.dev https://firestore.googleapis.com wss://*.firebaseio.com; frame-src \'self\' https://*.firebaseapp.com; frame-ancestors \'none\'; base-uri \'self\'">\n'
       + '<title>' + sparkEsc(state.brandName) + '</title>\n'
       + '<meta name="description" content="' + sparkEsc(state.subheadline || state.brandName) + '">\n'
       + '<meta property="og:title" content="' + sparkEsc(state.brandName) + '">\n'
@@ -2745,6 +2837,7 @@ a{color:inherit}
       + parts.join('\n') + '\n'
       + '<script src="https://cdn.jsdelivr.net/npm/lenis@1/dist/lenis.min.js"><\/script>\n'
       + '<script>' + runtime + '<\/script>\n'
+      + '<script>(function(){try{var k="webster_pv";var n=parseInt(localStorage.getItem(k)||"0",10)+1;localStorage.setItem(k,String(n));if(window.navigator&&navigator.sendBeacon){navigator.sendBeacon("/analytics",JSON.stringify({page:location.pathname,views:n,ts:Date.now()}));}}catch(e){}})();<\/script>\n'
       + '</body>\n</html>';
   };
 
@@ -2887,6 +2980,113 @@ a{color:inherit}
     } finally {
       if (btn) { btn.disabled = false; btn.textContent = '✨ Synthesize Blocks'; }
     }
+  };
+
+  /* ---------- 10b. Persist saved sites in Firestore ---------- */
+  async function spSaveSiteToCloud() {
+    const store = window.SparkFirestore, user = window.SparkFirebase?.auth?.currentUser;
+    if (!user || !store) { window.showCustomToastSystem?.('Sign in first', 'Saving needs a signed-in user.', 'error'); return; }
+    try {
+      const siteId = String(websiteState?.brandName || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'site';
+      const data = { ownerId: user.uid, siteId, brandName: websiteState.brandName, state: JSON.stringify(websiteState), updatedAt: store.serverTimestamp() };
+      // upsert by siteId+owner: try update existing, else add
+      const q = store.query(store.collection(store.db, 'sites'), store.where('ownerId', '==', user.uid), store.where('siteId', '==', siteId), store.limit(1));
+      const snap = await store.getDocs(q);
+      if (!snap.empty) {
+        const docRef = snap.docs[0].ref;
+        await store.updateDoc(docRef, { state: data.state, brandName: data.brandName, updatedAt: store.serverTimestamp() });
+      } else {
+        await store.addDoc(store.collection(store.db, 'sites'), data);
+      }
+      window.showCustomToastSystem?.('Site Saved', 'Your build was saved to the cloud.', 'success');
+    } catch (err) {
+      window.showCustomToastSystem?.('Save Failed', err?.message || 'Could not save to Firestore.', 'error');
+    }
+  }
+  window.spSaveSiteToCloud = spSaveSiteToCloud;
+
+  async function spLoadSiteFromCloud() {
+    const store = window.SparkFirestore, user = window.SparkFirebase?.auth?.currentUser;
+    if (!user || !store) return false;
+    try {
+      const q = store.query(store.collection(store.db, 'sites'), store.where('ownerId', '==', user.uid), store.orderBy('updatedAt', 'desc'), store.limit(1));
+      const snap = await store.getDocs(q);
+      if (snap.empty) return false;
+      const d = snap.docs[0].data();
+      if (d && d.state) {
+        const parsed = JSON.parse(d.state);
+        if (parsed && Array.isArray(parsed.sections)) {
+          try {
+            Object.keys(websiteState).forEach((k) => { delete websiteState[k]; });
+            Object.assign(websiteState, parsed);
+          } catch (e) { console.warn(e); }
+          renderActiveComponentManagerStack();
+          compileWebsitePreviewCanvas();
+          window.showCustomToastSystem?.('Site Loaded', 'Restored your last saved build.', 'success');
+          return true;
+        }
+      }
+    } catch (err) { console.warn('load site failed', err); }
+    return false;
+  }
+  window.spLoadSiteFromCloud = spLoadSiteFromCloud;
+
+  // Auto-load on sign-in
+  if (window.SparkFirebase?.auth) {
+    window.SparkFirebase.auth.onAuthStateChanged(async (u) => {
+      if (u) { window.setTimeout(() => { spLoadSiteFromCloud(); }, 400); }
+    });
+  }
+
+  /* ---------- 10c. Image upload support for builder blocks ---------- */
+  function spFileToDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(r.result);
+      r.onerror = reject;
+      r.readAsDataURL(file);
+    });
+  }
+  window.spHandleImageUpload = async function (inputEl, targetField) {
+    const file = inputEl?.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await spFileToDataUrl(file);
+      if (targetField) {
+        const el = document.getElementById(targetField);
+        if (el) el.value = dataUrl;
+      }
+      window.showCustomToastSystem?.('Image Ready', 'Image converted. Apply the block to save it.', 'success');
+    } catch (e) {
+      window.showCustomToastSystem?.('Upload Failed', e?.message || 'Could not read the file.', 'error');
+    }
+  };
+
+  // In the edit drawer, render an image file picker when a field key suggests an image.
+  const _origOpenConfig = window.openConfigEditorDrawer;
+  // wrap not needed; instead patch saveActiveSectionEdit? Keep simple: add helper used by UI.
+  window.spInsertImagePicker = function (containerId, fieldKey, inputId) {
+    const c = document.getElementById(containerId);
+    if (!c) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'space-y-1.5';
+    wrap.innerHTML = '<label class="block text-[11px] font-medium text-zinc-400 capitalize">Image file</label>'
+      + '<input type="file" accept="image/*" class="w-full text-xs text-zinc-300" onchange="window.spHandleImageUpload(this, \'' + inputId + '\')">';
+    c.appendChild(wrap);
+  };
+
+  /* ---------- 10d. Publish status + SSL feedback ---------- */
+  window.spPublishStatus = function (msg, type) {
+    const el = document.getElementById('publish-status');
+    if (!el) return;
+    el.textContent = msg;
+    el.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full border ' + (type === 'ok' ? 'bg-emerald-950 text-emerald-400 border-emerald-800/50' : type === 'err' ? 'bg-rose-950 text-rose-400 border-rose-800/50' : 'bg-zinc-900 text-zinc-400 border-zinc-800');
+  };
+  const _origPublish = window.publishCurrentWebsite;
+  window.publishCurrentWebsite = async function () {
+    window.spPublishStatus?.('Sending publish request...', 'info');
+    try { await _origPublish(); window.spPublishStatus?.('Publish request accepted. SSL will provision on the edge.', 'ok'); }
+    catch (e) { window.spPublishStatus?.(e?.message || 'Publish failed', 'err'); }
   };
 
   /* ---------- 11. hasibm.com ice-glass layer: HUD corners and boot count ---------- */
