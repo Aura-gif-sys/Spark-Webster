@@ -298,53 +298,83 @@ export default {
 
     if (url.pathname === "/api/ai/image" && request.method === "POST") {
       const aiKey = env && env.AI_API_KEY;
-      if (!aiKey) return json({error: "AI not configured"}, 503, cors);
+      const hasCfAi = !!(env && env.AI && typeof env.AI.run === "function");
+      if (!aiKey && !hasCfAi) return json({error: "AI not configured"}, 503, cors);
       if (!env || !env.IMAGES) return json({error: "Image storage not configured"}, 503, cors);
       let body = {}; try { body = await request.json(); } catch {}
       const prompt = String(body.prompt || "").slice(0, 500);
       if (!prompt) return json({error: "prompt is required"}, 400, cors);
       const model = (env && env.AI_IMAGE_MODEL) || "gemini-2.5-flash-image";
       let bytes = null, contentType = "image/png";
-      // Imagen models use :predict; Gemini image models use :generateContent.
-      if (/^imagen/i.test(model)) {
+
+      // Primary: Cloudflare Workers AI (works without external billing).
+      if (!bytes && hasCfAi) {
+        const cfModel = (env && env.CF_IMAGE_MODEL) || "@cf/black-forest-labs/flux-1-schnell";
         try {
-          const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":predict?key=" + encodeURIComponent(aiKey), {
-            method: "POST",
-            headers: {"Content-Type": "application/json"},
-            body: JSON.stringify({instances: [{prompt}], parameters: {sampleCount: 1}})
-          });
-          const data = await res.json().catch(() => ({}));
-          const pred = data && Array.isArray(data.predictions) ? data.predictions[0] : null;
-          if (pred && pred.bytesBase64Encoded) {
-            const bin = atob(pred.bytesBase64Encoded);
+          const out = await env.AI.run(cfModel, { prompt });
+          const imgB64 = (out && out.result && out.result.image) || (out && out.image) || null;
+          if (imgB64) {
+            const bin = atob(imgB64);
             const arr = new Uint8Array(bin.length);
             for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
             bytes = arr;
-            contentType = pred.mimeType || "image/png";
+            contentType = imgB64.startsWith("/9j/") ? "image/jpeg" : "image/png";
+          } else if (out && out instanceof ReadableStream) {
+            // Some models return a stream/response-like binary.
+            const buf = await new Response(out).arrayBuffer();
+            bytes = new Uint8Array(buf);
+            contentType = "image/png";
+          } else if (out && out instanceof ArrayBuffer) {
+            bytes = new Uint8Array(out);
+            contentType = "image/png";
           }
         } catch {}
       }
-      // Gemini native generateContent with image modality.
-      if (!bytes) {
-        try {
-          const m = /^imagen/i.test(model) ? "gemini-2.5-flash-image" : model;
-          const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(m) + ":generateContent?key=" + encodeURIComponent(aiKey), {
-            method: "POST",
-            headers: {"Content-Type": "application/json"},
-            body: JSON.stringify({contents: [{parts: [{text: prompt}]}], generationConfig: {responseModalities: ["IMAGE", "TEXT"]}})
-          });
-          const data = await res.json().catch(() => ({}));
-          const cand = data && data.candidates && data.candidates[0];
-          const part = cand && cand.content && cand.content.parts && cand.content.parts.find((p) => p.inlineData);
-          if (part && part.inlineData && part.inlineData.data) {
-            const bin = atob(part.inlineData.data);
-            const arr = new Uint8Array(bin.length);
-            for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-            bytes = arr;
-            contentType = part.inlineData.mimeType || "image/png";
-          }
-        } catch {}
+
+      // Fallback: Gemini / Imagen via API key.
+      if (!bytes && aiKey) {
+        // Imagen models use :predict; Gemini image models use :generateContent.
+        if (/^imagen/i.test(model)) {
+          try {
+            const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":predict?key=" + encodeURIComponent(aiKey), {
+              method: "POST",
+              headers: {"Content-Type": "application/json"},
+              body: JSON.stringify({instances: [{prompt}], parameters: {sampleCount: 1}})
+            });
+            const data = await res.json().catch(() => ({}));
+            const pred = data && Array.isArray(data.predictions) ? data.predictions[0] : null;
+            if (pred && pred.bytesBase64Encoded) {
+              const bin = atob(pred.bytesBase64Encoded);
+              const arr = new Uint8Array(bin.length);
+              for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+              bytes = arr;
+              contentType = pred.mimeType || "image/png";
+            }
+          } catch {}
+        }
+        // Gemini native generateContent with image modality.
+        if (!bytes) {
+          try {
+            const m = /^imagen/i.test(model) ? "gemini-2.5-flash-image" : model;
+            const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(m) + ":generateContent?key=" + encodeURIComponent(aiKey), {
+              method: "POST",
+              headers: {"Content-Type": "application/json"},
+              body: JSON.stringify({contents: [{parts: [{text: prompt}]}], generationConfig: {responseModalities: ["IMAGE", "TEXT"]}})
+            });
+            const data = await res.json().catch(() => ({}));
+            const cand = data && data.candidates && data.candidates[0];
+            const part = cand && cand.content && cand.content.parts && cand.content.parts.find((p) => p.inlineData);
+            if (part && part.inlineData && part.inlineData.data) {
+              const bin = atob(part.inlineData.data);
+              const arr = new Uint8Array(bin.length);
+              for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+              bytes = arr;
+              contentType = part.inlineData.mimeType || "image/png";
+            }
+          } catch {}
+        }
       }
+
       if (!bytes) return json({error: "Image generation failed. Check AI_IMAGE_MODEL and provider support."}, 502, cors);
       const siteId = String(body.siteId || "site").slice(0, 60).replace(/[^a-z0-9_-]/gi, "");
       const key = "img/" + (siteId || "site") + "/" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);

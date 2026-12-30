@@ -9,3 +9,6 @@ id = "2f639afb70274796a30772ef2a6009d7"
 [[r2_buckets]]
 binding = "IMAGES"
 bucket_name = "webster-images"
+
+[ai]
+binding = "AI"
