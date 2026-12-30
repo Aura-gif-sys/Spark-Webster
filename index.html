@@ -1559,8 +1559,13 @@
                                     <button onclick="setViewport('mobile')" id="btn-view-mobile" class="p-1.5 rounded-full text-zinc-400 hover:text-zinc-200 transition-all text-xs" title="Mobile preview">📱</button>
                                 </div>
                                 <button onclick="window.spSaveSiteToCloud()" class="sp-btn sp-btn-ghost !h-8" title="Save this build to your cloud account">Save to Cloud</button>
+                                <button onclick="window.spAddContactSection()" class="sp-btn sp-btn-ghost !h-8" title="Add a contact form block">+ Contact</button>
+                                <button onclick="window.spMarkPublished()" class="sp-btn sp-btn-ghost !h-8" title="Mark current build as published">Mark published</button>
                                 <button id="builder-publish-btn" onclick="publishCurrentWebsite()" class="sp-btn sp-btn-ghost !h-8" title="Send this build to your chosen domain through the Worker">Publish</button>
                                 <span id="publish-status" class="text-[10px] font-mono px-2 py-0.5 rounded-full border bg-zinc-900 text-zinc-400 border-zinc-800">Idle</span>
+                                <button onclick="window.spUndo()" class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 text-[11px] font-medium px-3 h-8 rounded-full border border-zinc-800 transition-all" title="Undo last change">Undo</button>
+                                <button onclick="window.spRedo()" class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 text-[11px] font-medium px-3 h-8 rounded-full border border-zinc-800 transition-all" title="Redo">Redo</button>
+                                <button onclick="window.spRunA11yCheck()" class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 text-[11px] font-medium px-3 h-8 rounded-full border border-zinc-800 transition-all" title="Accessibility check">A11y</button>
                                 <button onclick="toggleCodeModal()" class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 text-[11px] font-medium px-3 h-8 rounded-full border border-zinc-800 transition-all">Source Code</button>
                                 <button onclick="exportWebsite()" class="flex items-center gap-1.5 bg-zinc-100 hover:bg-white text-zinc-950 text-[11px] font-semibold px-3 h-8 rounded-full shadow-md transition-all">Download Build</button>
                             </div>
@@ -1589,6 +1594,18 @@
                                             <option value="amber">Warm Amber</option>
                                             <option value="rose">Velvet Rose</option>
                                         </select>
+                                    </div>
+                                    <div>
+                                        <span class="text-[10px] text-zinc-500 block mb-1">Starter template</span>
+                                        <select id="builder-template-selector" class="w-full bg-zinc-950 border border-zinc-800 rounded-lg p-1.5 text-[11px] text-zinc-300 focus:outline-none">
+                                            <option value="">None (keep current)</option>
+                                            <option value="coffee">Coffee shop</option>
+                                            <option value="saas">SaaS product</option>
+                                            <option value="portfolio">Portfolio</option>
+                                            <option value="restaurant">Restaurant</option>
+                                            <option value="agency">Agency</option>
+                                        </select>
+                                        <button onclick="window.spApplyTemplate()" class="w-full mt-1.5 flex items-center justify-center gap-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-medium text-xs py-1.5 rounded-lg transition-all">Apply template</button>
                                     </div>
                                     <button onclick="triggerAiGeneration()" class="w-full flex items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-xs py-2 rounded-lg transition-all shadow-md shadow-indigo-600/10">✨ Synthesize Blocks</button>
                                     <p class="text-[9px] text-zinc-600 leading-snug">AI writes the blocks through the model on your connected Worker. Needs sign-in and a Worker URL.</p>
@@ -1659,6 +1676,7 @@
                     <div class="w-full max-w-2xl bg-[#101012] border border-zinc-800/80 oneui-squircle-md p-1.5 flex items-center space-x-2 focus-within:border-zinc-700 transition-colors shadow-xl mx-2 sm:mx-0">
                         <textarea id="main-chat-input" rows="1" placeholder="Ask Spark AI Anything..." class="flex-1 bg-transparent border-none text-xs text-white placeholder-zinc-600 focus:outline-none focus:ring-0 resize-none px-3 py-2 custom-scrollbar max-h-24"></textarea>
 
+                        <button id="voice-input-btn" class="p-2 oneui-squircle-sm bg-zinc-800 hover:bg-zinc-700 text-zinc-200 transition-all flex items-center justify-center flex-shrink-0" title="Voice input" onclick="window.spVoiceInput()">🎤</button>
                         <button id="send-prompt-btn" class="p-2 oneui-squircle-sm bg-zinc-100 hover:bg-white text-zinc-950 transition-all flex items-center justify-center flex-shrink-0 shadow-sm">
                             <svg class="w-3.5 h-3.5 transform rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path></svg>
                         </button>
@@ -3087,6 +3105,172 @@ a{color:inherit}
     window.spPublishStatus?.('Sending publish request...', 'info');
     try { await _origPublish(); window.spPublishStatus?.('Publish request accepted. SSL will provision on the edge.', 'ok'); }
     catch (e) { window.spPublishStatus?.(e?.message || 'Publish failed', 'err'); }
+  };
+
+  /* ---------- 10e. Undo / redo history ---------- */
+  const spUndoStack = [], spRedoStack = [];
+  function spSnapshot() {
+    try { spUndoStack.push(JSON.stringify(websiteState)); if (spUndoStack.length > 20) spUndoStack.shift(); spRedoStack.length = 0; } catch (e) {}
+  }
+  // snapshot before mutations: wrap triggerAiGeneration and saveActiveSectionEdit
+  const _origTrigger = window.triggerAiGeneration;
+  if (typeof _origTrigger === 'function') {
+    window.triggerAiGeneration = async function () { spSnapshot(); return _origTrigger.apply(this, arguments); };
+  }
+  const _origSaveEdit = window.saveActiveSectionEdit;
+  if (typeof _origSaveEdit === 'function') {
+    window.saveActiveSectionEdit = function () { spSnapshot(); return _origSaveEdit.apply(this, arguments); };
+  }
+  window.spUndo = function () {
+    if (!spUndoStack.length) { window.showCustomToastSystem?.('Nothing to undo', 'No previous state.', 'info'); return; }
+    try {
+      spRedoStack.push(JSON.stringify(websiteState));
+      const prev = JSON.parse(spUndoStack.pop());
+      Object.keys(websiteState).forEach((k) => delete websiteState[k]);
+      Object.assign(websiteState, prev);
+      renderActiveComponentManagerStack();
+      compileWebsitePreviewCanvas();
+      window.showCustomToastSystem?.('Undone', 'Reverted to previous state.', 'success');
+    } catch (e) { window.showCustomToastSystem?.('Undo failed', e?.message, 'error'); }
+  };
+  window.spRedo = function () {
+    if (!spRedoStack.length) { window.showCustomToastSystem?.('Nothing to redo', 'No next state.', 'info'); return; }
+    try {
+      spUndoStack.push(JSON.stringify(websiteState));
+      const next = JSON.parse(spRedoStack.pop());
+      Object.keys(websiteState).forEach((k) => delete websiteState[k]);
+      Object.assign(websiteState, next);
+      renderActiveComponentManagerStack();
+      compileWebsitePreviewCanvas();
+      window.showCustomToastSystem?.('Redone', 'Restored next state.', 'success');
+    } catch (e) { window.showCustomToastSystem?.('Redo failed', e?.message, 'error'); }
+  };
+
+  /* ---------- 10f. Starter templates ---------- */
+  const spTemplates = {
+    coffee: { brandName: 'Ember & Oak', tagline: 'Small-batch roasts, big heart', primaryColor: 'amber', theme: 'dark-elegant', sections: null },
+    saas: { brandName: 'Nimbus', tagline: 'Ship faster with less effort', primaryColor: 'indigo', theme: 'modern', sections: null },
+    portfolio: { brandName: 'Alex Doe', tagline: 'Designer & developer', primaryColor: 'rose', theme: 'minimalist', sections: null },
+    restaurant: { brandName: 'Bella Notte', tagline: 'Italian kitchen, warm nights', primaryColor: 'rose', theme: 'dark-elegant', sections: null },
+    agency: { brandName: 'Northwind Studio', tagline: 'We build brands that last', primaryColor: 'emerald', theme: 'modern', sections: null }
+  };
+  window.spApplyTemplate = function () {
+    const sel = document.getElementById('builder-template-selector');
+    const key = sel ? sel.value : '';
+    if (!key || !spTemplates[key]) { window.showCustomToastSystem?.('Pick a template', 'Choose a starter template first.', 'error'); return; }
+    spSnapshot();
+    const t = spTemplates[key];
+    websiteState.brandName = t.brandName;
+    websiteState.tagline = t.tagline;
+    websiteState.primaryColor = t.primaryColor;
+    websiteState.theme = t.theme;
+    // update hero headline/subheadline if present
+    const hero = websiteState.sections.find((s) => s.id === 'hero');
+    if (hero) { hero.data.headline = t.tagline; hero.data.subheadline = 'Welcome to ' + t.brandName + '. ' + t.tagline + '.'; hero.data.ctaText = 'Get started'; }
+    const nav = websiteState.sections.find((s) => s.id === 'nav');
+    if (nav) { nav.data.logo = t.brandName; }
+    const footer = websiteState.sections.find((s) => s.id === 'footer');
+    if (footer) { footer.data.copyright = '© 2026 ' + t.brandName + '. All rights reserved.'; }
+    renderActiveComponentManagerStack();
+    compileWebsitePreviewCanvas();
+    window.showCustomToastSystem?.('Template applied', t.brandName + ' template loaded.', 'success');
+  };
+
+  /* ---------- 10g. Accessibility check ---------- */
+  window.spRunA11yCheck = function () {
+    const issues = [];
+    (websiteState.sections || []).forEach((s) => {
+      if (!s.visible) return;
+      if (s.type === 'hero' && !(s.data && s.data.image)) issues.push('Hero has no image (consider adding one).');
+      if (s.type === 'products') (s.data.items || []).forEach((it, i) => { if (!it.image) issues.push('Product ' + (i + 1) + ' has no image.'); });
+      if (s.type === 'features') (s.data.items || []).forEach((it, i) => { if (!it.title) issues.push('Feature ' + (i + 1) + ' is missing a title.'); });
+    });
+    const html = (typeof generateWebsiteRawHtmlString === 'function') ? generateWebsiteRawHtmlString() : '';
+    if (html && !/meta name="description"/.test(html)) issues.push('Missing meta description.');
+    if (html && !/<h1/.test(html)) issues.push('Missing H1 heading.');
+    if (!issues.length) { window.showCustomToastSystem?.('Accessibility', 'No obvious issues found.', 'success'); return; }
+    window.showCustomToastSystem?.('Accessibility issues', issues.slice(0, 4).join(' '), 'error');
+  };
+
+  /* ---------- 10h. Voice input ---------- */
+  window.spVoiceInput = function () {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { window.showCustomToastSystem?.('Voice not supported', 'This browser does not support speech recognition.', 'error'); return; }
+    const r = new SR();
+    r.lang = 'en-US';
+    r.interimResults = false;
+    r.onresult = (e) => {
+      const text = e.results[0][0].transcript;
+      const input = document.getElementById('main-chat-input');
+      if (input) { input.value = (input.value ? input.value + ' ' : '') + text; input.dispatchEvent(new Event('input')); }
+    };
+    r.onerror = () => window.showCustomToastSystem?.('Voice error', 'Could not capture audio.', 'error');
+    r.start();
+    window.showCustomToastSystem?.('Listening', 'Speak now.', 'info');
+  };
+
+  /* ---------- 10i. SEO + performance budget in exported sites ---------- */
+  // Patch generateWebsiteRawHtmlString to include twitter cards, canonical, robots, and perf hint.
+  const _origGen = window.generateWebsiteRawHtmlString;
+  if (typeof _origGen === 'function') {
+    window.generateWebsiteRawHtmlString = function () {
+      let html = _origGen.apply(this, arguments);
+      const extra = '<meta name="twitter:card" content="summary_large_image">\n'
+        + '<meta name="robots" content="index, follow">\n'
+        + '<link rel="canonical" href="./">\n';
+      html = html.replace('</head>', extra + '</head>');
+      // perf budget warning in console if heavy
+      try { if (html.length > 120000) console.warn('Webster: exported page is heavy (' + Math.round(html.length / 1024) + ' KB).'); } catch (e) {}
+      return html;
+    };
+  }
+
+  /* ---------- 10j. Contact form in exported sites ---------- */
+  // Add a contact section renderer by patching generateWebsiteRawHtmlString output is complex;
+  // instead, append a contact section block to websiteState on demand via a helper.
+  window.spAddContactSection = function () {
+    if (websiteState.sections.find((s) => s.id === 'contact')) { window.showCustomToastSystem?.('Already there', 'Contact section exists.', 'info'); return; }
+    websiteState.sections.splice(websiteState.sections.length - 1, 0, {
+      id: 'contact', type: 'contact', visible: true, emoji: '✉️',
+      data: { title: 'Get in touch', email: 'hello@example.com', message: 'Send us a message.' }
+    });
+    renderActiveComponentManagerStack();
+    compileWebsitePreviewCanvas();
+    window.showCustomToastSystem?.('Contact added', 'A contact form block was added.', 'success');
+  };
+  // Render contact sections in exported HTML: patch the generator.
+  const _origGen2 = window.generateWebsiteRawHtmlString;
+  window.generateWebsiteRawHtmlString = function () {
+    // temporarily inject rendering by post-processing the generated HTML is not possible for new section type,
+    // so instead we rely on the base generator ignoring unknown types; append a contact block manually.
+    let html = _origGen2.apply(this, arguments);
+    const contactSec = (websiteState.sections || []).find((s) => s.type === 'contact' && s.visible);
+    if (contactSec) {
+      const d = contactSec.data || {};
+      const block = '<section class="section" id="contact"><div class="wrap"><div class="kicker" data-reveal>Contact</div>'
+        + '<h2 class="section-title" data-reveal>' + (window.sparkEsc ? window.sparkEsc(d.title || 'Get in touch') : d.title) + '</h2>'
+        + '<form onsubmit="event.preventDefault();fetch(\'' + (window.SparkWebster?.cloudflare?.workerUrl || '') + '/api/forms/submit\',{method:\'POST\',headers:{\'Content-Type\':\'application/json\'},body:JSON.stringify({name:this.name.value,email:this.email.value,message:this.message.value})}).then(()=>alert(\'Sent!\')).catch(()=>alert(\'Failed\'));" style="max-width:520px;display:grid;gap:12px">'
+        + '<input name="name" placeholder="Name" required style="padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)">'
+        + '<input name="email" type="email" placeholder="Email" required style="padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)">'
+        + '<textarea name="message" placeholder="Message" rows="4" style="padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)"></textarea>'
+        + '<button class="btn" type="submit">Send</button></form></div></section>';
+      html = html.replace('</body>', block + '</body>');
+    }
+    return html;
+  };
+
+  /* ---------- 10k. Draft vs published ---------- */
+  window.spMarkPublished = async function () {
+    const store = window.SparkFirestore, user = window.SparkFirebase?.auth?.currentUser;
+    if (!user || !store) { window.showCustomToastSystem?.('Sign in first', '', 'error'); return; }
+    try {
+      const siteId = String(websiteState?.brandName || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      const q = store.query(store.collection(store.db, 'sites'), store.where('ownerId', '==', user.uid), store.where('siteId', '==', siteId), store.limit(1));
+      const snap = await store.getDocs(q);
+      if (snap.empty) { await store.addDoc(store.collection(store.db, 'sites'), { ownerId: user.uid, siteId, state: JSON.stringify(websiteState), published: true, publishedAt: store.serverTimestamp() }); }
+      else { await store.updateDoc(snap.docs[0].ref, { state: JSON.stringify(websiteState), published: true, publishedAt: store.serverTimestamp() }); }
+      window.showCustomToastSystem?.('Published', 'Current build marked as published.', 'success');
+    } catch (e) { window.showCustomToastSystem?.('Publish failed', e?.message, 'error'); }
   };
 
   /* ---------- 11. hasibm.com ice-glass layer: HUD corners and boot count ---------- */

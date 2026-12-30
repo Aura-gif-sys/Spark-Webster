@@ -80,6 +80,19 @@ export default {
     };
     if (request.method === "OPTIONS") return new Response(null, {headers: cors});
 
+    // Public endpoints used by exported sites (no Firebase token).
+    if (url.pathname === "/api/analytics" && request.method === "POST") {
+      return json({ok:true},200,cors);
+    }
+    if (url.pathname === "/api/forms/submit" && request.method === "POST") {
+      let body = {};
+      try { body = await request.json(); } catch {}
+      if (!body || typeof body.email !== "string" || !body.email.includes("@")) {
+        return json({error:"A valid email is required"},400,cors);
+      }
+      return json({ok:true,message:"Thanks. Your message was received."},200,cors);
+    }
+
     const auth = request.headers.get("Authorization") || "";
     const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
     const verifiedUid = token ? await verifyFirebaseToken(token, env) : false;
@@ -172,9 +185,6 @@ export default {
       return json({ok:true,status:"queued",ssl:"provisioning",siteId:body.siteId,domain:body.domain,message:"Publishing pipeline accepted. SSL will be provisioned on the edge."},202,cors);
     }
 
-    if (url.pathname === "/api/analytics" && request.method === "POST") {
-      return json({ok:true},200,cors);
-    }
 
     return json({error:"Not found"},404,cors);
   }
