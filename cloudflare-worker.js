@@ -10,6 +10,9 @@
 //   ALLOWED_ORIGIN (optional) - your site origin, for CORS
 // The AI key stays on the Worker and is never sent to the browser.
 const FIREBASE_PROJECT_ID_DEFAULT = "spark-webster";
+const RATE_LIMIT_WINDOW_MS = 60000;
+const RATE_LIMIT_MAX = 20;
+const rateBuckets = new Map();
 let cachedKeys = null;
 let cachedAt = 0;
 
@@ -60,7 +63,7 @@ async function verifyFirebaseToken(token, env) {
   if (typeof payload.exp !== "number" || payload.exp <= now) return false;
   if (typeof payload.iat !== "number" || payload.iat > now + 60) return false;
   if (typeof payload.sub !== "string" || !payload.sub) return false;
-  return true;
+  return payload.sub;
 }
 
 export default {
@@ -79,12 +82,19 @@ export default {
 
     const auth = request.headers.get("Authorization") || "";
     const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
-    if (!token || !(await verifyFirebaseToken(token, env))) return json({error:"Unauthorized"},401,cors);
+    const verifiedUid = token ? await verifyFirebaseToken(token, env) : false;
+    if (!verifiedUid) return json({error:"Unauthorized"},401,cors);
 
     if (url.pathname === "/api/health")
       return json({ok:true, service:"spark-webster-cloudflare-api", ai: !!(env.AI_API_KEY || env.ARK_API_KEY) && !!env.AI_BASE_URL && !!env.AI_MODEL},200,cors);
 
     if (url.pathname === "/api/ai/chat" && request.method === "POST") {
+      const now = Date.now();
+      let bucket = rateBuckets.get(verifiedUid);
+      if (!bucket || now - bucket.start > RATE_LIMIT_WINDOW_MS) { bucket = {start: now, count: 0}; rateBuckets.set(verifiedUid, bucket); }
+      bucket.count++;
+      if (bucket.count > RATE_LIMIT_MAX) return json({error:"Rate limit exceeded. Try again in a minute."},429,cors);
+
       const key = env.AI_API_KEY || env.ARK_API_KEY || "";
       const endpoint = env.AI_BASE_URL || "";
       const model = env.AI_MODEL || "";
@@ -100,7 +110,8 @@ export default {
         .map((m) => ({role:m.role, content:m.content}));
       if (!messages.length) return json({error:"messages are required"},400,cors);
 
-      const payload = {model, messages, stream:false};
+      const wantStream = body.stream === true;
+      const payload = {model, messages, stream: wantStream};
       if (typeof body.temperature === "number") payload.temperature = Math.min(1.2, Math.max(0, body.temperature));
       if (Number.isInteger(body.max_tokens) && body.max_tokens > 0) payload.max_tokens = Math.min(4000, body.max_tokens);
 
@@ -114,6 +125,18 @@ export default {
       } catch {
         return json({error:"Could not reach the AI service. Check AI_BASE_URL on the Worker."},502,cors);
       }
+      if (wantStream) {
+        if (!upstream.ok) {
+          const raw = await upstream.text();
+          let data = null; try { data = JSON.parse(raw); } catch { data = null; }
+          const detail = data && (data.error?.message || data.message || (typeof data.error === "string" ? data.error : ""));
+          const msg = typeof detail === "string" && detail ? detail : ("The AI service returned status " + upstream.status + ".");
+          const status = upstream.status >= 400 && upstream.status < 500 ? upstream.status : 502;
+          return json({error: msg}, status, cors);
+        }
+        return new Response(upstream.body, {status: 200, headers: {...cors, "Content-Type": "text/event-stream", "Cache-Control": "no-cache", "Connection": "keep-alive"}});
+      }
+
       const raw = await upstream.text();
       let data = null;
       try { data = JSON.parse(raw); } catch { data = null; }
