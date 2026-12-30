@@ -1296,9 +1296,9 @@
                                 <span class="w-1 h-1 bg-indigo-400 rounded-full animate-ping"></span>
                                 <span>Demo workspace</span>
                             </span>
-                            <span class="text-[9px] uppercase font-mono px-2.5 py-0.5 rounded-full bg-[#10a37f]/10 text-[#10a37f] border border-[#10a37f]/20 flex items-center space-x-1">
-                                <span class="w-1 h-1 bg-[#10a37f] rounded-full"></span>
-                                <span>AI not connected yet</span>
+                            <span class="text-[9px] uppercase font-mono px-2.5 py-0.5 rounded-full bg-amber-950/50 text-amber-300 border border-amber-800/40 flex items-center space-x-1">
+                                <span class="w-1 h-1 bg-amber-400 rounded-full"></span>
+                                <span>Connect AI in Settings</span>
                             </span>
                         </div>
 
@@ -1621,7 +1621,11 @@
                                 <button onclick="window.spSaveSiteToCloud()" class="sp-btn sp-btn-ghost !h-8" title="Save this build to your cloud account">Save to Cloud</button>
                                 <button onclick="window.spAddContactSection()" class="sp-btn sp-btn-ghost !h-8" title="Add a contact form block">+ Contact</button>
                                 <button onclick="window.spImportHtml()" class="sp-btn sp-btn-ghost !h-8" title="Import an HTML file">Import</button>
+                                <button onclick="window.spExportBundle()" class="sp-btn sp-btn-ghost !h-8" title="Download HTML + sitemap + robots">Bundle</button>
+                                <button onclick="window.spAIEditInPlace()" class="sp-btn sp-btn-ghost !h-8" title="Edit the current site with AI">AI Edit</button>
                                 <button onclick="window.spShowTemplates()" class="sp-btn sp-btn-ghost !h-8" title="Browse templates">Templates</button>
+                                <button onclick="window.spSaveSiteTemplate()" class="sp-btn sp-btn-ghost !h-8" title="Save current site as a local template">Save Tpl</button>
+                                <button onclick="window.spLoadSiteTemplate()" class="sp-btn sp-btn-ghost !h-8" title="Load a saved local template">Load Tpl</button>
                                 <button onclick="window.spMarkPublished()" class="sp-btn sp-btn-ghost !h-8" title="Mark current build as published">Mark published</button>
                                 <button id="builder-publish-btn" onclick="publishCurrentWebsite()" class="sp-btn sp-btn-ghost !h-8" title="Send this build to your chosen domain through the Worker">Publish</button>
                                 <button onclick="window.spSharePreview()" class="sp-btn sp-btn-ghost !h-8" title="Create a shareable preview link">Share</button>
@@ -1641,6 +1645,7 @@
                                 <div class="space-y-2">
                                     <div class="text-[10px] font-mono uppercase tracking-wider text-zinc-500 flex items-center gap-1.5"><span>✨</span><span>AI Generation Input</span></div>
                                     <textarea id="builder-prompt-input" rows="3" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl p-2.5 text-xs text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-indigo-500 resize-none transition-all" placeholder="Describe layout theme structure specifications..."></textarea>
+                                    <button onclick="window.spVoiceInput('builder-prompt-input')" class="mt-1 text-[10px] text-zinc-400 hover:text-zinc-200" title="Voice input">🎤 Voice</button>
                                     <div>
                                         <span class="text-[10px] text-zinc-500 block mb-1">Theme Grid Alignment</span>
                                         <select id="builder-theme-selector" class="w-full bg-zinc-950 border border-zinc-800 rounded-lg p-1.5 text-[11px] text-zinc-300 focus:outline-none">
@@ -2638,7 +2643,9 @@ document.addEventListener('DOMContentLoaded', function () {
       const history = spChatLog.concat([{ role: 'user', content: text }]);
       finish('<div data-ai-text style="white-space:pre-wrap"></div>');
       const node = reply.querySelector('[data-ai-text]');
-      const out = await bridge.aiChatStream([{ role: 'system', content: spChatSystem }, ...history.slice(-20)], { temperature: 0.7, max_tokens: 900 }, (acc) => { if (node) node.textContent = acc; feed.scrollTop = feed.scrollHeight; });
+      const st = websiteState || {};
+      const siteCtx = ' Current site: brand "' + (st.brandName || '') + '", theme ' + (st.theme || '') + ', sections: ' + (st.sections || []).map((s) => s.type).join(', ') + '.';
+      const out = await bridge.aiChatStream([{ role: 'system', content: spChatSystem + siteCtx }, ...history.slice(-20)], { temperature: 0.7, max_tokens: 900 }, (acc) => { if (node) node.textContent = acc; feed.scrollTop = feed.scrollHeight; });
       const finalText = String(out || '').trim();
       if (!finalText) throw new Error('The AI service returned an empty reply.');
       spChatLog.push({ role: 'user', content: text }, { role: 'assistant', content: finalText });
@@ -2923,7 +2930,7 @@ a{color:inherit}
       + parts.join('\n') + '\n'
       + '<script src="https://cdn.jsdelivr.net/npm/lenis@1/dist/lenis.min.js"><\/script>\n'
       + '<script>' + runtime + '<\/script>\n'
-      + '<script>(function(){try{var k="webster_pv";var n=parseInt(localStorage.getItem(k)||"0",10)+1;localStorage.setItem(k,String(n));if(window.navigator&&navigator.sendBeacon){navigator.sendBeacon("/api/analytics",JSON.stringify({siteId:' + JSON.stringify(String(state.brandName || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-')) + '}));}}catch(e){}})();<\/script>\n'
+      + '<script>(function(){try{var sid=' + JSON.stringify(String(state.brandName || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-')) + ';var k="webster_pv";var n=parseInt(localStorage.getItem(k)||"0",10)+1;localStorage.setItem(k,String(n));if(window.navigator&&navigator.sendBeacon){navigator.sendBeacon("/api/analytics",JSON.stringify({siteId:sid}));}document.addEventListener("click",function(e){var t=e.target&&e.target.closest&&e.target.closest(".btn");if(t&&window.navigator&&navigator.sendBeacon){navigator.sendBeacon("/api/analytics",JSON.stringify({siteId:sid,event:"click"}));}});}catch(e){}})();<\/script>\n'
 
       + '</body>\n</html>';
   };
@@ -3292,15 +3299,16 @@ a{color:inherit}
   };
 
   /* ---------- 10h. Voice input ---------- */
-  window.spVoiceInput = function () {
+  window.spVoiceInput = function (targetId) {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { window.showCustomToastSystem?.('Voice not supported', 'This browser does not support speech recognition.', 'error'); return; }
+    const tid = targetId || 'main-chat-input';
     const r = new SR();
     r.lang = 'en-US';
     r.interimResults = false;
     r.onresult = (e) => {
       const text = e.results[0][0].transcript;
-      const input = document.getElementById('main-chat-input');
+      const input = document.getElementById(tid);
       if (input) { input.value = (input.value ? input.value + ' ' : '') + text; input.dispatchEvent(new Event('input')); }
     };
     r.onerror = () => window.showCustomToastSystem?.('Voice error', 'Could not capture audio.', 'error');
@@ -3315,8 +3323,11 @@ a{color:inherit}
     window.generateWebsiteRawHtmlString = function () {
       let html = _baseGen.apply(this, arguments);
       // SEO tags
+      const favicon = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="%234f46e5"/><text x="16" y="22" font-size="18" text-anchor="middle" fill="white" font-family="sans-serif">' + (websiteState.brandName || 'W').charAt(0) + '</text></svg>');
       const seo = '<meta name="twitter:card" content="summary_large_image">\n'
         + '<meta name="robots" content="index, follow">\n'
+        + '<meta name="theme-color" content="' + (websiteState.brandKit?.primary || '#4f46e5') + '">\n'
+        + '<link rel="icon" href="' + favicon + '">\n'
         + '<link rel="canonical" href="./">\n';
       html = html.replace('</head>', seo + '</head>');
       // perf budget warning
@@ -3345,7 +3356,7 @@ a{color:inherit}
         const esc = (v) => window.sparkEsc ? window.sparkEsc(v) : v;
         const block = '<section class="section" id="contact"><div class="wrap"><div class="kicker" data-reveal>Contact</div>'
           + '<h2 class="section-title" data-reveal>' + esc(d.title || 'Get in touch') + '</h2>'
-          + '<form onsubmit="event.preventDefault();fetch(\'' + (window.SparkWebster?.cloudflare?.workerUrl || '') + '/api/forms/submit\',{method:\'POST\',headers:{\'Content-Type\':\'application/json\'},body:JSON.stringify({siteId:' + JSON.stringify(String(websiteState.brandName||'site').toLowerCase().replace(/[^a-z0-9]+/g,'-')) + ',name:this.name.value,email:this.email.value,message:this.message.value})}).then(()=>alert(\'Sent!\')).catch(()=>alert(\'Failed\'));" style="max-width:520px;display:grid;gap:12px">'
+          + '<form onsubmit="event.preventDefault();fetch(\'' + (window.SparkWebster?.cloudflare?.workerUrl || '') + '/api/forms/submit\',{method:\'POST\',headers:{\'Content-Type\':\'application/json\'},body:JSON.stringify({siteId:' + JSON.stringify(String(websiteState.brandName||'site').toLowerCase().replace(/[^a-z0-9]+/g,'-')) + ',name:this.name.value,email:this.email.value,message:this.message.value})}).then(()=>{try{navigator.sendBeacon(\'/api/analytics\',JSON.stringify({siteId:' + JSON.stringify(String(websiteState.brandName||'site').toLowerCase().replace(/[^a-z0-9]+/g,'-')) + ',event:\'submit\'}));}catch(e){};alert(\'Sent!\');}).catch(()=>alert(\'Failed\'));" style="max-width:520px;display:grid;gap:12px">'
           + '<input name="name" placeholder="Name" required style="padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)">'
           + '<input name="email" type="email" placeholder="Email" required style="padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)">'
           + '<textarea name="message" placeholder="Message" rows="4" style="padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)"></textarea>'
@@ -3438,6 +3449,17 @@ a{color:inherit}
       const pick = prompt('Versions (newest first):\n' + versions.map((v, i) => (i + 1) + '. ' + v.createdAt).join('\n') + '\n\nEnter number to rollback:');
       const idx = parseInt(pick, 10) - 1;
       if (isNaN(idx) || idx < 0 || idx >= versions.length) return;
+      // Show a quick diff summary before rollback.
+      try {
+        const vres = await bridge.callCloudflare('/api/sites/version?version=' + encodeURIComponent(versions[idx].id));
+        const oldHtml = String(vres?.html || '');
+        const curHtml = (typeof generateWebsiteRawHtmlString === 'function') ? generateWebsiteRawHtmlString() : '';
+        const oldLines = oldHtml.split('\n'), curLines = curHtml.split('\n');
+        let diff = 0;
+        const max = Math.max(oldLines.length, curLines.length);
+        for (let i = 0; i < max; i++) { if (oldLines[i] !== curLines[i]) diff++; }
+        if (!confirm('This version differs from the current build by about ' + diff + ' lines. Roll back?')) return;
+      } catch (e) {}
       const r2 = await bridge.callCloudflare('/api/sites/rollback', { method: 'POST', body: JSON.stringify({ siteId, version: versions[idx].id }) });
       window.showCustomToastSystem?.('Rolled back', r2?.message || '', 'success');
     } catch (e) { window.showCustomToastSystem?.('History failed', e?.message || '', 'error'); }
@@ -3465,7 +3487,7 @@ a{color:inherit}
     const siteId = String(websiteState?.brandName || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-');
     try {
       const res = await bridge.callCloudflare('/api/analytics/summary?siteId=' + encodeURIComponent(siteId));
-      el.textContent = 'Views: ' + (res?.views || 0) + ' · Submissions: ' + (res?.submissions || 0);
+      el.textContent = 'Views: ' + (res?.views || 0) + ' · Submissions: ' + (res?.submissions || 0) + ' · Events: ' + (res?.events || 0);
     } catch (e) { el.textContent = e?.message || 'Failed to load.'; }
   };
 
@@ -3481,6 +3503,80 @@ a{color:inherit}
       window.showCustomToastSystem?.('Imported', 'HTML stored as a custom section.', 'success');
     };
     input.click();
+  };
+
+  window.spAIEditInPlace = async function () {
+    const instruction = window.prompt('Describe the change (e.g. "make the hero headline shorter and use blue accents"):', '');
+    if (!instruction) return;
+    const bridge = window.SparkWebster; if (!bridge) return;
+    const current = (typeof generateWebsiteRawHtmlString === 'function') ? generateWebsiteRawHtmlString() : '';
+    window.showCustomToastSystem?.('AI edit', 'Editing with AI...', 'info');
+    try {
+      const res = await bridge.callCloudflare('/api/ai/edit', { method: 'POST', body: JSON.stringify({ instruction, html: current }) });
+      if (res && res.html) {
+        const blob = new Blob([res.html], { type: 'text/html' });
+        const url = URL.createObjectURL(blob);
+        window.open(url, '_blank');
+        window.showCustomToastSystem?.('AI edit', 'Preview opened in a new tab.', 'success');
+      } else {
+        window.showCustomToastSystem?.('AI edit', 'No HTML returned.', 'error');
+      }
+    } catch (e) { window.showCustomToastSystem?.('AI edit failed', e?.message || '', 'error'); }
+  };
+
+  window.spGenerateSitemap = function () {
+    const base = window.prompt('Base URL for sitemap (e.g. https://example.com):', 'https://example.com');
+    if (!base) return;
+    const url = base.replace(/\/$/, '') + '/';
+    const xml = '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>' + url + '</loc></url></urlset>';
+    const blob = new Blob([xml], { type: 'application/xml' });
+    const u = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = u; a.download = 'sitemap.xml'; a.click(); URL.revokeObjectURL(u);
+  };
+  window.spGenerateRobots = function () {
+    const base = window.prompt('Base URL for robots.txt (e.g. https://example.com):', 'https://example.com');
+    if (!base) return;
+    const url = base.replace(/\/$/, '') + '/';
+    const txt = 'User-agent: *\nAllow: /\nSitemap: ' + url + 'sitemap.xml';
+    const blob = new Blob([txt], { type: 'text/plain' });
+    const u = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = u; a.download = 'robots.txt'; a.click(); URL.revokeObjectURL(u);
+  };
+  window.spExportBundle = function () {
+    // Download HTML, sitemap.xml and robots.txt as separate files.
+    const html = (typeof generateWebsiteRawHtmlString === 'function') ? generateWebsiteRawHtmlString() : '';
+    const base = window.prompt('Base URL for this bundle (e.g. https://example.com):', 'https://example.com');
+    if (!base) return;
+    const url = base.replace(/\/$/, '') + '/';
+    const dl = (content, name, type) => { const b = new Blob([content], {type}); const u = URL.createObjectURL(b); const a = document.createElement('a'); a.href = u; a.download = name; a.click(); URL.revokeObjectURL(u); };
+    dl(html, (websiteState.brandName || 'site').toLowerCase().replace(/\s+/g, '-') + '.html', 'text/html');
+    dl('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>' + url + '</loc></url></urlset>', 'sitemap.xml', 'application/xml');
+    dl('User-agent: *\nAllow: /\nSitemap: ' + url + 'sitemap.xml', 'robots.txt', 'text/plain');
+    window.showCustomToastSystem?.('Bundle exported', 'HTML, sitemap.xml and robots.txt downloaded.', 'success');
+  };
+
+  window.spSaveSiteTemplate = function () {
+    try {
+      const name = window.prompt('Template name:', websiteState.brandName || 'My template');
+      if (!name) return;
+      const list = JSON.parse(localStorage.getItem('webster_templates') || '[]');
+      list.push({ name, state: JSON.stringify(websiteState), savedAt: new Date().toISOString() });
+      localStorage.setItem('webster_templates', JSON.stringify(list));
+      window.showCustomToastSystem?.('Template saved', name + ' stored locally.', 'success');
+    } catch (e) { window.showCustomToastSystem?.('Save failed', e?.message || '', 'error'); }
+  };
+  window.spLoadSiteTemplate = function () {
+    try {
+      const list = JSON.parse(localStorage.getItem('webster_templates') || '[]');
+      if (!list.length) { window.showCustomToastSystem?.('No templates', 'Save one first.', 'info'); return; }
+      const pick = prompt('Templates:\n' + list.map((t, i) => (i + 1) + '. ' + t.name + ' (' + (t.savedAt || '').slice(0, 10) + ')').join('\n') + '\n\nEnter number:');
+      const idx = parseInt(pick, 10) - 1;
+      if (isNaN(idx) || idx < 0 || idx >= list.length) return;
+      spSnapshot();
+      const prev = JSON.parse(list[idx].state);
+      Object.keys(websiteState).forEach((k) => delete websiteState[k]);
+      Object.assign(websiteState, prev);
+      renderActiveComponentManagerStack(); compileWebsitePreviewCanvas();
+      window.showCustomToastSystem?.('Template loaded', list[idx].name, 'success');
+    } catch (e) { window.showCustomToastSystem?.('Load failed', e?.message || '', 'error'); }
   };
 
   window.spExportData = async function () {
@@ -3524,6 +3620,34 @@ a{color:inherit}
   window.spErrorLog = [];
   window.addEventListener('error', (e) => { window.spErrorLog.push({ msg: e.message, at: new Date().toISOString() }); if (window.spErrorLog.length > 50) window.spErrorLog.shift(); });
   window.spShowErrors = function () { console.table(window.spErrorLog); window.showCustomToastSystem?.('Errors', window.spErrorLog.length + ' captured. See console.', 'info'); };
+
+  window.spCommandPalette = function () {
+    const cmds = [
+      ['Undo', () => window.spUndo?.()],
+      ['Redo', () => window.spRedo?.()],
+      ['Apply template', () => window.spShowTemplates?.()],
+      ['Add contact section', () => window.spAddContactSection?.()],
+      ['Import HTML', () => window.spImportHtml?.()],
+      ['AI edit', () => window.spAIEditInPlace?.()],
+      ['Accessibility check', () => window.spRunA11yCheck?.()],
+      ['Voice input', () => window.spVoiceInput?.()],
+      ['Share preview', () => window.spSharePreview?.()],
+      ['Publish history', () => window.spShowVersions?.()],
+      ['Load submissions', () => window.spLoadSubmissions?.()],
+      ['Export data', () => window.spExportData?.()],
+      ['List sites', () => window.spListSites?.()]
+    ];
+    const pick = prompt('Command palette:\n' + cmds.map((c, i) => (i + 1) + '. ' + c[0]).join('\n') + '\n\nEnter number:');
+    const idx = parseInt(pick, 10) - 1;
+    if (isNaN(idx) || idx < 0 || idx >= cmds.length) return;
+    try { cmds[idx][1](); } catch (e) { window.showCustomToastSystem?.('Command failed', e?.message || '', 'error'); }
+  };
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
+      e.preventDefault();
+      window.spCommandPalette();
+    }
+  });
 
   window.spMarkPublished = async function () {
     const store = window.SparkFirestore, user = window.SparkFirebase?.auth?.currentUser;

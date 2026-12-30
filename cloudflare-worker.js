@@ -107,8 +107,10 @@ export default {
     if (url.pathname === "/api/analytics" && request.method === "POST") {
       let body = {}; try { body = await request.json(); } catch {}
       const siteId = String(body.siteId || "site").slice(0, 80);
+      const event = String(body.event || "view").slice(0, 40).replace(/[^a-z0-9_-]/gi, "");
       if (env && env.SUBMISSIONS) {
-        const key = "view:" + siteId + ":" + Date.now() + ":" + Math.random().toString(36).slice(2, 8);
+        const prefix = event === "view" || !event ? "view:" : "evt:" + event + ":";
+        const key = prefix + siteId + ":" + Date.now() + ":" + Math.random().toString(36).slice(2, 8);
         try { await env.SUBMISSIONS.put(key, "1", {expirationTtl: 2592000}); } catch {}
       }
       return json({ok: true}, 200, cors);
@@ -117,12 +119,11 @@ export default {
     if (url.pathname === "/api/analytics/summary" && request.method === "GET") {
       const siteId = (url.searchParams.get("siteId") || "").trim();
       if (!siteId) return json({error: "siteId is required"}, 400, cors);
-      let views = 0, submissions = 0;
+      let views = 0, submissions = 0, events = 0;
       if (env && env.SUBMISSIONS) {
         try {
           const list = await env.SUBMISSIONS.list({prefix: "view:" + siteId + ":"});
           views = (list.keys || []).length;
-          // Legacy counter, if present.
           const legacy = await env.SUBMISSIONS.get("views:" + siteId);
           if (legacy) views += (parseInt(legacy, 10) || 0);
         } catch {}
@@ -130,8 +131,12 @@ export default {
           const list = await env.SUBMISSIONS.list({prefix: "subm:" + siteId + ":"});
           submissions = (list.keys || []).length;
         } catch {}
+        try {
+          const list = await env.SUBMISSIONS.list({prefix: "evt:"});
+          events = (list.keys || []).filter((k) => k.name.includes(":" + siteId + ":")).length;
+        } catch {}
       }
-      return json({views, submissions}, 200, cors);
+      return json({views, submissions, events}, 200, cors);
     }
 
     if (url.pathname === "/api/share/create" && request.method === "POST") {
@@ -142,6 +147,18 @@ export default {
       try { if (env && env.SUBMISSIONS) await env.SUBMISSIONS.put("share:" + id, html); } catch {}
       const origin = (env && env.ALLOWED_ORIGIN) || "";
       return json({ok: true, url: origin + "/s/share_" + id}, 200, cors);
+    }
+
+    if (url.pathname === "/api/sites/version" && request.method === "GET") {
+      const version = (url.searchParams.get("version") || "").trim();
+      if (!version) return json({error: "version is required"}, 400, cors);
+      if (!env || !env.SUBMISSIONS) return json({error: "storage unavailable"}, 503, cors);
+      const v = await env.SUBMISSIONS.get(version);
+      if (!v) return json({error: "version not found"}, 404, cors);
+      let rec = null; try { rec = JSON.parse(v); } catch {}
+      const versionKey = rec && rec.versionKey;
+      const html = versionKey ? await env.SUBMISSIONS.get(versionKey) : null;
+      return json({version, html: html || ""}, 200, cors);
     }
 
     if (url.pathname === "/api/sites/versions" && request.method === "GET") {
@@ -202,8 +219,11 @@ export default {
       if (/https?:\/\//i.test(message) || /https?:\/\//i.test(String(body.name || ""))) {
         return json({error: "Links are not allowed in submissions."}, 400, cors);
       }
-      // Optional Turnstile.
+      // Turnstile: required when configured.
       const tsSecret = (env && env.TURNSTILE_SECRET) || "";
+      if (tsSecret) {
+        if (!body.turnstileToken) return json({error: "Spam check required."}, 400, cors);
+      }
       if (tsSecret && body.turnstileToken) {
         try {
           const fd = new FormData();
@@ -227,6 +247,11 @@ export default {
       try {
         if (env && env.SUBMISSIONS) await env.SUBMISSIONS.put(key, JSON.stringify(record));
       } catch (e) {}
+      // Optional webhook delivery.
+      const webhookUrl = (env && env.WEBHOOK_URL) || "";
+      if (webhookUrl) {
+        try { await fetch(webhookUrl, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(record)}); } catch {}
+      }
       // Optional email alert via Resend.
       const resendKey = (env && env.RESEND_API_KEY) || "";
       const ownerEmail = (env && env.OWNER_EMAIL) || "";
@@ -252,6 +277,33 @@ export default {
     const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
     const verifiedUid = token ? await verifyFirebaseToken(token, env) : false;
     if (!verifiedUid) return json({error: "Unauthorized"}, 401, cors);
+
+    if (url.pathname === "/api/ai/edit" && request.method === "POST") {
+      const aiKey = env && env.AI_API_KEY;
+      if (!aiKey || !env.AI_BASE_URL || !env.AI_MODEL) return json({error: "AI not configured"}, 503, cors);
+      let body = {}; try { body = await request.json(); } catch {}
+      const instruction = String(body.instruction || "").slice(0, 1000);
+      const html = typeof body.html === "string" ? body.html.slice(0, 60000) : "";
+      if (!instruction) return json({error: "instruction is required"}, 400, cors);
+      const system = "You are a web editor. Given an HTML document and an instruction, return ONLY the complete modified HTML document. No markdown, no explanation, no code fences.";
+      const user = "Instruction: " + instruction + "\n\nHTML:\n" + html;
+      try {
+        const res = await fetch(env.AI_BASE_URL, {
+          method: "POST",
+          headers: {"Authorization": "Bearer " + aiKey, "Content-Type": "application/json"},
+          body: JSON.stringify({model: env.AI_MODEL, messages: [{role:"system",content:system},{role:"user",content:user}], max_tokens: 4000, temperature: 0.4})
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return json({error: data?.error?.message || "AI edit failed."}, 502, cors);
+        const choice = data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : "";
+        const text = String(choice || "").trim();
+        if (!text) return json({error: "Empty reply."}, 502, cors);
+        return json({ok: true, html: text}, 200, cors);
+      } catch (e) {
+        return json({error: "AI edit failed."}, 502, cors);
+      }
+    }
+
 
     if (url.pathname === "/api/forms/list" && request.method === "GET") {
       const siteId = (url.searchParams.get("siteId") || "").trim();
