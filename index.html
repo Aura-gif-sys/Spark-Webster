@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="color-scheme" content="dark">
-    <meta name="theme-color" content="#07070b">
+    <meta name="theme-color" content="#030407">
     <title>Spark Webster Studio</title>
     <!-- Tailwind CSS for UI Layout Framework -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -137,14 +137,14 @@
         }
         /* ================= Spark Webster v4 - visual system ================= */
         :root{
-            --sp-bg:#07070b;
-            --sp-line:rgba(255,255,255,.08);
-            --sp-ink:#f4f4f5;
-            --sp-muted:#a1a1aa;
-            --sp-dim:#71717a;
+            --sp-bg:#030407;
+            --sp-line:rgba(214,241,255,.14);
+            --sp-ink:#f4f7fb;
+            --sp-muted:#9aa6b8;
+            --sp-dim:rgba(154,166,184,.72);
             --sp-ease:cubic-bezier(.22,1,.36,1);
-            --sp-grad:linear-gradient(120deg,#818cf8,#c084fc 45%,#f472b6 75%,#fdba74);
-            --sp-grad-btn:linear-gradient(120deg,#4f46e5,#7c3aed 50%,#c026d3);
+            --sp-grad:linear-gradient(120deg,#f4f7fb,#d6f1ff 40%,#7cc6ee 82%,#8fb3d1);
+            --sp-grad-btn:linear-gradient(180deg,#f6faff 0%,#c9dcee 100%);
             --font-display:'Space Grotesk',ui-sans-serif,system-ui,sans-serif;
             --font-serif:'Instrument Serif',Georgia,serif;
         }
@@ -375,12 +375,213 @@
             #builder-view > div > div:last-child{ flex:0 0 auto !important; }
             #builder-view [class~="min-h-[320px]"]{ height:66vh; flex:0 0 auto !important; }
         }
+        /* ============ v5: hasibm.com ice-glass layer ============ */
+        :root{
+            --obsidian:#030407; --pearl:#f4f7fb; --silver:#9aa6b8; --glacial:#d6f1ff; --ice:#7cc6ee; --slate-mist:#243f59;
+            --glass-border:rgba(214,241,255,.22);
+        }
+        html{ color-scheme:dark; background:#030407; }
+        body{ color:var(--pearl); }
+        ::selection{ background:rgba(124,198,238,.28) !important; color:#fff !important; }
+        body::before{
+            background-image:linear-gradient(rgba(214,241,255,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(214,241,255,.04) 1px,transparent 1px) !important;
+        }
+        .ambient-layer{ opacity:.22 !important; }
+        .ambient-glow-1{ background:radial-gradient(circle,rgba(124,198,238,.55) 0%,transparent 70%) !important; }
+        .ambient-glow-2{ background:radial-gradient(circle,rgba(36,63,89,.95) 0%,transparent 70%) !important; }
+        .ambient-glow-3{ background:radial-gradient(circle,rgba(214,241,255,.28) 0%,transparent 70%) !important; }
+
+        /* HUD corner brackets, as on hasibm.com */
+        .sp-hud{ position:absolute; inset:0; z-index:2; pointer-events:none; opacity:0; transform:scale(1.08);
+            transition:opacity 220ms ease, transform 240ms cubic-bezier(.22,1,.36,1); }
+        .sp-hud i{ position:absolute; width:7px; height:7px; border:0 solid rgba(232,244,255,.9); filter:drop-shadow(0 0 6px rgba(140,206,244,.35)); }
+        .sp-hud i:nth-child(1){ top:0; left:0; border-top-width:1.4px; border-left-width:1.4px; }
+        .sp-hud i:nth-child(2){ top:0; right:0; border-top-width:1.4px; border-right-width:1.4px; }
+        .sp-hud i:nth-child(3){ bottom:0; left:0; border-bottom-width:1.4px; border-left-width:1.4px; }
+        .sp-hud i:nth-child(4){ bottom:0; right:0; border-bottom-width:1.4px; border-right-width:1.4px; }
+        .sp-hud-lg i{ width:12px; height:12px; }
+        .sp-hud-host{ position:relative; overflow:visible !important; }
+        .sp-hud-host:hover > .sp-hud, .sp-hud-host:focus-visible > .sp-hud{ opacity:.45; transform:scale(1); }
+
+        /* progress, cursor halo, scrollbars */
+        .sp-progress{ background:linear-gradient(90deg,#243f59,#7cc6ee 55%,#f4f7fb) !important; box-shadow:0 0 14px rgba(124,198,238,.8) !important; }
+        .sp-cursor{ background:radial-gradient(circle,rgba(124,198,238,.10),rgba(214,241,255,.04) 40%,transparent 65%) !important; }
+        *{ scrollbar-color:rgba(214,241,255,.2) transparent; }
+        #app-workspace ::-webkit-scrollbar-thumb{ background:linear-gradient(180deg,rgba(214,241,255,.5),rgba(124,198,238,.35)) !important; }
+
+        /* primary buttons: pearl-glass pill with ice glow */
+        #app-workspace button[class~="bg-indigo-600"],
+        #app-workspace button[class~="bg-zinc-100"],
+        .auth-shell button[class~="bg-zinc-100"],
+        .sp-btn{
+            background:linear-gradient(180deg,#f6faff 0%,#c9dcee 100%) !important; color:#03060d !important;
+            border:1px solid rgba(214,241,255,.55) !important; font-family:'JetBrains Mono',ui-monospace,monospace; letter-spacing:.05em; font-weight:600 !important;
+            box-shadow:0 10px 26px -12px rgba(124,198,238,.8), inset 0 1px 0 rgba(255,255,255,.9), inset 0 -1px 0 rgba(36,63,89,.25) !important;
+        }
+        #app-workspace button[class~="bg-indigo-600"]:hover,
+        #app-workspace button[class~="bg-zinc-100"]:hover,
+        .auth-shell button[class~="bg-zinc-100"]:hover,
+        .sp-btn:hover{
+            background:linear-gradient(180deg,#ffffff 0%,#d6e7f5 100%) !important;
+            box-shadow:0 14px 34px -12px rgba(124,198,238,.95), inset 0 1px 0 #fff !important;
+        }
+        .sp-btn-ghost{ background:rgba(214,241,255,.06) !important; border:1px solid rgba(214,241,255,.26) !important; color:var(--glacial) !important; box-shadow:none !important; font-weight:500 !important; }
+        .sp-btn-ghost:hover{ background:rgba(124,198,238,.2) !important; border-color:rgba(214,241,255,.55) !important; box-shadow:none !important; color:#fff !important; }
+        #app-workspace button[class~="bg-zinc-800"]:hover{ background:rgba(214,241,255,.12) !important; }
+
+        /* frosted obsidian glass surfaces */
+        #app-workspace [class~="bg-[#101012]"],
+        #app-workspace [class~="bg-[#0f0f11]"],
+        #app-workspace [class~="bg-[#111113]"],
+        #app-workspace .sp-surface{
+            background-color:rgba(7,13,24,.82) !important;
+            background-image:linear-gradient(165deg,rgba(10,18,32,.88),rgba(3,6,13,.94)) !important;
+            border-color:rgba(214,241,255,.16) !important;
+            backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px);
+            box-shadow:inset 0 1px 0 rgba(214,241,255,.22), inset 0 0 24px rgba(124,198,238,.06), 0 20px 48px -28px rgba(0,0,0,.85) !important;
+        }
+        #app-workspace [class~="bg-zinc-900"]{ background-color:rgba(8,14,24,.86) !important; border-color:rgba(214,241,255,.14) !important; }
+        #app-workspace [class~="bg-zinc-900/60"]{ background-color:rgba(214,241,255,.05) !important; border-color:rgba(214,241,255,.14) !important; }
+        #app-workspace [class~="bg-[#0a0a0c"]{
+            background:linear-gradient(180deg,rgba(4,8,16,.94),rgba(3,5,10,.92)) !important;
+            border-color:rgba(214,241,255,.12) !important;
+            backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px);
+        }
+        #app-workspace [class~="bg-[#0a0a0c]/90"]{
+            background:linear-gradient(180deg,rgba(4,8,16,.93),rgba(3,5,10,.95)) !important;
+            border-color:rgba(214,241,255,.12) !important;
+        }
+        header{ background:rgba(3,5,10,.66) !important; border-color:rgba(214,241,255,.10) !important; }
+        footer{ background:rgba(3,5,10,.78) !important; border-color:rgba(214,241,255,.10) !important; }
+        #gemini-starter-view [class~="cursor-pointer"]:hover{
+            border-color:rgba(214,241,255,.42) !important;
+            box-shadow:0 26px 50px -24px rgba(124,198,238,.45), inset 0 1px 0 rgba(214,241,255,.25) !important;
+        }
+
+        /* sidebar tabs: mono HUD labels with corner brackets */
+        #app-workspace :is(#tab-chat-btn,#tab-builder-btn,#tab-domain-btn,#tab-settings-btn,#tab-compliance-btn){
+            overflow:visible !important; border-radius:10px !important; padding:9px 12px !important;
+            font-family:'JetBrains Mono',ui-monospace,monospace !important; font-size:10.5px !important; font-weight:500 !important;
+            letter-spacing:.16em; text-transform:uppercase; color:rgba(212,226,240,.68) !important;
+            background:transparent !important; box-shadow:none !important;
+            transition:color 200ms ease, background-color 220ms ease, text-shadow 220ms ease;
+        }
+        #app-workspace :is(#tab-chat-btn,#tab-builder-btn,#tab-domain-btn,#tab-settings-btn,#tab-compliance-btn) > .sp-idx{
+            flex:0 0 22px; font-family:'JetBrains Mono',ui-monospace,monospace !important; font-size:9px !important; letter-spacing:.06em; color:var(--ice) !important; opacity:.8;
+        }
+        #app-workspace :is(#tab-chat-btn,#tab-builder-btn,#tab-domain-btn,#tab-settings-btn,#tab-compliance-btn) > span.truncate{ color:inherit !important; font-weight:inherit !important; }
+        #app-workspace :is(#tab-chat-btn,#tab-builder-btn,#tab-domain-btn,#tab-settings-btn,#tab-compliance-btn):hover{
+            color:#fff !important; background:rgba(214,241,255,.045) !important; text-shadow:0 0 12px rgba(214,241,255,.45);
+        }
+        #app-workspace :is(#tab-chat-btn,#tab-builder-btn,#tab-domain-btn,#tab-settings-btn,#tab-compliance-btn):hover .sp-hud{ opacity:.45; transform:scale(1); }
+        #app-workspace :is(#tab-chat-btn,#tab-builder-btn,#tab-domain-btn,#tab-settings-btn,#tab-compliance-btn)[class~="bg-zinc-900"]{
+            background:rgba(214,241,255,.055) !important; color:#fff !important;
+            box-shadow:inset 0 0 0 1px rgba(214,241,255,.16) !important;
+            text-shadow:0 0 14px rgba(214,241,255,.55), 0 0 26px rgba(124,198,238,.3);
+        }
+        #app-workspace :is(#tab-chat-btn,#tab-builder-btn,#tab-domain-btn,#tab-settings-btn,#tab-compliance-btn)[class~="bg-zinc-900"]::before{ display:none !important; }
+        #app-workspace :is(#tab-chat-btn,#tab-builder-btn,#tab-domain-btn,#tab-settings-btn,#tab-compliance-btn)[class~="bg-zinc-900"] .sp-hud{ opacity:1; transform:scale(1); }
+        #app-workspace :is(#tab-chat-btn,#tab-builder-btn,#tab-domain-btn,#tab-settings-btn,#tab-compliance-btn)[class~="bg-zinc-900"] > .sp-idx{ color:var(--glacial) !important; opacity:1; }
+
+        /* mobile bottom nav active state */
+        #app-workspace :is(#mob-chat-btn,#mob-builder-btn,#mob-domain-btn,#mob-settings-btn,#mob-compliance-btn)[class~="bg-zinc-900"]{
+            background:rgba(214,241,255,.08) !important; color:var(--glacial) !important; box-shadow:inset 0 0 0 1px rgba(214,241,255,.22);
+        }
+
+        /* sign-in screen */
+        #auth-section{ background:rgba(3,4,7,.82) !important; }
+        .auth-aside{ position:relative; }
+        .auth-aside > .sp-hud{ inset:12px; opacity:1; transform:none; }
+        @media (min-width:1024px){
+            .auth-aside{
+                background:radial-gradient(120% 90% at 0% 0%,rgba(124,198,238,.22),transparent 55%),radial-gradient(90% 80% at 100% 100%,rgba(36,63,89,.55),transparent 60%),rgba(4,8,15,.78) !important;
+                border-color:rgba(214,241,255,.18) !important;
+                box-shadow:inset 0 1px 0 rgba(214,241,255,.22), inset 0 0 40px rgba(124,198,238,.07), 0 40px 80px -40px rgba(0,0,0,.95) !important;
+            }
+            .auth-aside::after{ background:radial-gradient(circle,rgba(124,198,238,.26),transparent 65%) !important; }
+        }
+        .auth-badge{ color:var(--glacial) !important; border-color:rgba(214,241,255,.24) !important; background:rgba(214,241,255,.06) !important; letter-spacing:.2em !important; }
+        .auth-badge .dot{ background:var(--ice) !important; box-shadow:0 0 12px var(--ice) !important; }
+        .auth-title{ color:var(--pearl) !important; }
+        .auth-sub{ color:var(--silver) !important; }
+        .auth-feats li{ background:rgba(214,241,255,.035) !important; border-color:rgba(214,241,255,.14) !important; color:#dbe7f3 !important; }
+        .auth-feats b{ color:var(--ice) !important; }
+        .auth-shell #view-account-switcher, .auth-shell #view-email-auth-form{
+            background:linear-gradient(165deg,rgba(9,16,28,.86),rgba(3,6,13,.94)) !important;
+            border:1px solid rgba(214,241,255,.2) !important;
+            box-shadow:inset 0 1px 0 rgba(214,241,255,.22), inset 0 0 30px rgba(124,198,238,.06), 0 40px 90px -40px rgba(0,0,0,.95) !important;
+        }
+        .auth-shell [class~="bg-[#0f0f11]"]:hover{ background:rgba(124,198,238,.12) !important; border-color:rgba(214,241,255,.42) !important; }
+        .sp-marquee{ border-color:rgba(214,241,255,.12) !important; }
+
+        /* chat bubbles + chips */
+        .sp-msg-user .sp-bubble{
+            background:rgba(214,241,255,.09) !important; border:1px solid rgba(214,241,255,.28) !important; color:var(--pearl) !important;
+            box-shadow:inset 0 1px 0 rgba(214,241,255,.22) !important;
+        }
+        .sp-avatar{
+            background:linear-gradient(165deg,#0d1a2c,#03060d) !important; border:1px solid rgba(214,241,255,.3) !important; color:var(--glacial) !important;
+            box-shadow:0 0 22px -6px rgba(124,198,238,.8), inset 0 1px 0 rgba(214,241,255,.25) !important;
+        }
+        .sp-msg-meta{ color:var(--ice) !important; letter-spacing:.18em !important; }
+        .sp-bubble-ai{ background:rgba(214,241,255,.035) !important; border:1px solid rgba(214,241,255,.14) !important; color:#dfe9f4 !important; }
+        .sp-chip{
+            background:rgba(214,241,255,.05) !important; border-color:rgba(214,241,255,.2) !important; color:var(--glacial) !important;
+            font-family:'JetBrains Mono',ui-monospace,monospace; font-size:10px; letter-spacing:.04em;
+        }
+        .sp-chip::before{ color:var(--ice) !important; }
+        .sp-chip:hover{ background:rgba(124,198,238,.18) !important; border-color:rgba(214,241,255,.5) !important; color:#fff !important; }
+        .sp-notice{ border-color:rgba(214,241,255,.22) !important; background:rgba(214,241,255,.035) !important; color:var(--silver) !important; }
+
+        /* form fields */
+        .auth-shell input:focus, #app-workspace input:focus, #app-workspace textarea:focus, #app-workspace select:focus{
+            border-color:rgba(214,241,255,.55) !important; box-shadow:0 0 0 4px rgba(124,198,238,.16) !important;
+        }
+        #main-chat-input{ background:transparent !important; border:0 !important; box-shadow:none !important; }
+
+        /* old indigo accents become ice blue */
+        #app-workspace [class*="text-indigo-"], .auth-shell [class*="text-indigo-"]{ color:var(--ice) !important; }
+        #app-workspace div[class*="bg-indigo-"]{ background:rgba(124,198,238,.14) !important; }
+        #generation-progress-bar{ background:linear-gradient(90deg,#243f59,#7cc6ee,#f4f7fb) !important; }
+        #simulated-browser-viewport{ box-shadow:0 30px 60px -30px rgba(0,0,0,.95), 0 0 0 1px rgba(214,241,255,.14) !important; }
+
+        /* boot veil: short icy reveal, like the hasibm.com preloader */
+        #sp-boot{
+            position:fixed; inset:0; z-index:200; display:grid; place-items:center; background:#030407; pointer-events:none;
+            animation:spBootOut .55s var(--sp-ease) 1.05s forwards;
+        }
+        #sp-boot > .sp-hud{ inset:22px; opacity:.55; transform:none; }
+        .sp-boot-inner{
+            position:relative; display:flex; flex-direction:column; gap:14px; width:min(280px,72vw); padding:22px 24px;
+            border:1px solid rgba(214,241,255,.18); background:linear-gradient(165deg,rgba(10,18,32,.9),rgba(3,6,13,.96));
+            box-shadow:inset 0 1px 0 rgba(214,241,255,.22), 0 30px 60px -30px #000;
+        }
+        .sp-boot-inner .sp-hud{ opacity:1; transform:none; }
+        .sp-boot-mark{ font-family:'JetBrains Mono',ui-monospace,monospace; font-size:10px; letter-spacing:.28em; color:var(--glacial); text-shadow:0 0 14px rgba(124,198,238,.6); }
+        .sp-boot-line{ height:1px; background:rgba(214,241,255,.12); overflow:hidden; }
+        .sp-boot-line i{ display:block; height:100%; width:100%; transform-origin:0 50%; background:linear-gradient(90deg,#243f59,#7cc6ee,#f4f7fb); animation:spBootBar 1s var(--sp-ease) both; }
+        .sp-boot-meta{ display:flex; justify-content:space-between; font-family:'JetBrains Mono',ui-monospace,monospace; font-size:9px; letter-spacing:.2em; color:var(--silver); }
+        @keyframes spBootBar{ from{ transform:scaleX(0); } to{ transform:scaleX(1); } }
+        @keyframes spBootOut{ to{ opacity:0; visibility:hidden; } }
+
         @media (prefers-reduced-motion: reduce){
+            #sp-boot{ display:none; }
             *,*::before,*::after{ animation-duration:.001ms !important; animation-iteration-count:1 !important; transition-duration:.001ms !important; }
         }
     </style>
 </head>
 <body class="bg-[#080809] text-zinc-100 min-h-screen flex flex-col antialiased selection:bg-zinc-800 selection:text-zinc-200 overflow-hidden relative touch-manipulation">
+
+    <!-- Boot veil: short icy reveal -->
+    <div id="sp-boot" aria-hidden="true">
+        <span class="sp-hud sp-hud-lg"><i></i><i></i><i></i><i></i></span>
+        <div class="sp-boot-inner">
+            <span class="sp-hud" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            <span class="sp-boot-mark">SPARK WEBSTER</span>
+            <span class="sp-boot-line"><i></i></span>
+            <span class="sp-boot-meta"><span>STUDIO</span><span id="sp-boot-pct">00%</span></span>
+        </div>
+    </div>
 
     <!-- Motion layer: scroll progress, film grain, cursor halo -->
     <div id="scroll-progress" class="sp-progress" aria-hidden="true"></div>
@@ -1098,7 +1299,7 @@
             <div class="auth-shell">
                 <aside class="auth-aside" aria-label="About Spark Webster Studio">
                     <div>
-                        <div class="auth-badge"><span class="dot"></span> Spark Webster Studio · v4</div>
+                        <div class="auth-badge"><span class="dot"></span> Spark Webster Studio · Ice Glass</div>
                         <h1 class="auth-title">Make a site.<br><span class="sp-serif">Claim a domain.</span><br>Ship it.</h1>
                         <p class="auth-sub">Sign in once. Describe your idea. Edit the blocks in a live preview. Export the HTML, or send the build to your own domain through a secure Cloudflare Worker.</p>
                         <ul class="auth-feats">
@@ -2989,6 +3190,33 @@ a{color:inherit}
       if (btn) { btn.disabled = false; btn.textContent = '✨ Synthesize Blocks'; }
     }
   };
+
+  /* ---------- 11. hasibm.com ice-glass layer: HUD corners and boot count ---------- */
+  const spHudHtml = '<span class="sp-hud" aria-hidden="true"><i></i><i></i><i></i><i></i></span>';
+  [['tab-chat-btn', '01'], ['tab-builder-btn', '02'], ['tab-domain-btn', '03'], ['tab-settings-btn', '04'], ['tab-compliance-btn', '05']].forEach(([id, num]) => {
+    const tab = $(id);
+    if (!tab) return;
+    const icon = tab.querySelector(':scope > span:first-child');
+    if (icon) { icon.textContent = num; icon.classList.add('sp-idx'); }
+    if (!tab.querySelector('.sp-hud')) tab.insertAdjacentHTML('beforeend', spHudHtml);
+  });
+  document.querySelectorAll('.auth-aside').forEach((el) => {
+    if (!el.querySelector(':scope > .sp-hud')) el.insertAdjacentHTML('beforeend', spHudHtml.replace('class="sp-hud"', 'class="sp-hud sp-hud-lg"'));
+  });
+  const spNewChatBtn = document.querySelector('#app-workspace button[onclick*="chatMessagesFeed.innerHTML"]');
+  if (spNewChatBtn && !spNewChatBtn.querySelector('.sp-hud')) {
+    spNewChatBtn.classList.add('sp-hud-host');
+    spNewChatBtn.insertAdjacentHTML('beforeend', spHudHtml);
+  }
+  const spBootPct = $('sp-boot-pct');
+  if (spBootPct && !reduced) {
+    let spBootVal = 0;
+    const spBootTimer = window.setInterval(() => {
+      spBootVal = Math.min(100, spBootVal + 9 + Math.round(Math.random() * 16));
+      spBootPct.textContent = String(spBootVal).padStart(2, '0') + '%';
+      if (spBootVal >= 100) window.clearInterval(spBootTimer);
+    }, 85);
+  }
 });
 </script>
 
