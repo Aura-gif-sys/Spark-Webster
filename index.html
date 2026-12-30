@@ -3353,7 +3353,72 @@ a{color:inherit}
         html = html.replace('</body>', customSec.data.html + '</body>');
       }
       // Motion effects runtime for hero canvas.
-      const fxScript = '<script>(function(){try{var canvases=document.querySelectorAll(".hero-fx");canvases.forEach(function(cv){var fx=cv.getAttribute("data-fx")||"fluted";if(fx==="trail"){var ctx=cv.getContext("2d");function resize(){cv.width=cv.clientWidth;cv.height=cv.clientHeight;}resize();window.addEventListener("resize",resize);var pts=[];cv.parentElement.addEventListener("mousemove",function(e){var r=cv.getBoundingClientRect();pts.push({x:e.clientX-r.left,y:e.clientY-r.top,t:Date.now()});if(pts.length>40)pts.shift();});(function draw(){ctx.clearRect(0,0,cv.width,cv.height);var now=Date.now();pts=pts.filter(function(p){return now-p.t<600;});pts.forEach(function(p){var a=1-(now-p.t)/600;ctx.beginPath();ctx.arc(p.x,p.y,18*a,0,Math.PI*2);ctx.fillStyle="rgba(99,102,241,"+a*0.35+")";ctx.fill();});requestAnimationFrame(draw);})();return;}var gl=cv.getContext("webgl")||cv.getContext("experimental-webgl");if(!gl)return;function resize(){cv.width=cv.clientWidth;cv.height=cv.clientHeight;gl.viewport(0,0,cv.width,cv.height);}resize();window.addEventListener("resize",resize);var vs="attribute vec2 p;void main(){gl_Position=vec4(p,0.0,1.0);}";var fs=fx==="dither"?"precision mediump float;uniform vec2 u;uniform float t;void main(){vec2 uv=gl_FragCoord.xy/u;float v=sin(uv.x*40.0+t)*sin(uv.y*40.0-t)*0.5+0.5;float d=step(0.5,fract((gl_FragCoord.x+gl_FragCoord.y*4.0)*0.25));gl_FragColor=vec4(vec3(v*d),0.6);}":"precision mediump float;uniform vec2 u;uniform float t;void main(){vec2 uv=gl_FragCoord.xy/u;float col=floor(uv.x*24.0);float x=fract(uv.x*24.0);float wave=sin(uv.y*8.0+t+col*0.5)*0.5+0.5;vec3 c=mix(vec3(0.3,0.2,0.6),vec3(0.8,0.7,1.0),wave);gl_FragColor=vec4(c*(0.5+0.5*x),0.55);}";function sh(type,src){var s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);return s;}var prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,vs));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(prog);gl.useProgram(prog);var buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);var loc=gl.getAttribLocation(prog,"p");gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);var uRes=gl.getUniformLocation(prog,"u");var uTime=gl.getUniformLocation(prog,"t");var start=Date.now();(function render(){gl.uniform2f(uRes,cv.width,cv.height);gl.uniform1f(uTime,(Date.now()-start)/1000.0);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);requestAnimationFrame(render);})();});}catch(e){}})();<\/script>';
+      const fxScript = `<script>
+(function(){
+  try {
+    var canvases = document.querySelectorAll(".hero-fx");
+    canvases.forEach(function(cv){
+      var fx = cv.getAttribute("data-fx") || "fluted";
+      if (fx === "trail") {
+        var ctx = cv.getContext("2d");
+        function resize(){ cv.width = cv.clientWidth; cv.height = cv.clientHeight; }
+        resize();
+        window.addEventListener("resize", resize);
+        var pts = [];
+        cv.parentElement.addEventListener("mousemove", function(e){
+          var r = cv.getBoundingClientRect();
+          pts.push({x: e.clientX - r.left, y: e.clientY - r.top, t: Date.now()});
+          if (pts.length > 40) pts.shift();
+        });
+        (function draw(){
+          ctx.clearRect(0, 0, cv.width, cv.height);
+          var now = Date.now();
+          pts = pts.filter(function(p){ return now - p.t < 600; });
+          pts.forEach(function(p){
+            var a = 1 - (now - p.t) / 600;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 18 * a, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(99,102,241," + (a * 0.35) + ")";
+            ctx.fill();
+          });
+          requestAnimationFrame(draw);
+        })();
+        return;
+      }
+      var gl = cv.getContext("webgl") || cv.getContext("experimental-webgl");
+      if (!gl) return;
+      function resize(){ cv.width = cv.clientWidth; cv.height = cv.clientHeight; gl.viewport(0, 0, cv.width, cv.height); }
+      resize();
+      window.addEventListener("resize", resize);
+      var vs = "attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }";
+      var fs = (fx === "dither")
+        ? "precision mediump float; uniform vec2 u; uniform float t; void main(){ vec2 uv = gl_FragCoord.xy / u; float v = sin(uv.x*40.0+t)*sin(uv.y*40.0-t)*0.5+0.5; float d = step(0.5, fract((gl_FragCoord.x+gl_FragCoord.y*4.0)*0.25)); gl_FragColor = vec4(vec3(v*d), 0.6); }"
+        : "precision mediump float; uniform vec2 u; uniform float t; void main(){ vec2 uv = gl_FragCoord.xy / u; float col = floor(uv.x*24.0); float x = fract(uv.x*24.0); float wave = sin(uv.y*8.0+t+col*0.5)*0.5+0.5; vec3 c = mix(vec3(0.3,0.2,0.6), vec3(0.8,0.7,1.0), wave); gl_FragColor = vec4(c*(0.5+0.5*x), 0.55); }";
+      function sh(type, src){ var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; }
+      var prog = gl.createProgram();
+      gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs));
+      gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs));
+      gl.linkProgram(prog);
+      gl.useProgram(prog);
+      var buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+      var loc = gl.getAttribLocation(prog, "p");
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+      var uRes = gl.getUniformLocation(prog, "u");
+      var uTime = gl.getUniformLocation(prog, "t");
+      var start = Date.now();
+      (function render(){
+        gl.uniform2f(uRes, cv.width, cv.height);
+        gl.uniform1f(uTime, (Date.now() - start) / 1000.0);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        requestAnimationFrame(render);
+      })();
+    });
+  } catch(e) {}
+})();
+<\/script>`;
       html = html.replace('</body>', fxScript + '</body>');
       // contact block
       const contactSec = (websiteState.sections || []).find((s) => s.type === 'contact' && s.visible);
