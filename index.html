@@ -1622,11 +1622,6 @@
                                 <button onclick="window.spAddContactSection()" class="sp-btn sp-btn-ghost !h-8" title="Add a contact form block">+ Contact</button>
                                 <button onclick="window.spImportHtml()" class="sp-btn sp-btn-ghost !h-8" title="Import an HTML file">Import</button>
                                 <button onclick="window.spShowTemplates()" class="sp-btn sp-btn-ghost !h-8" title="Browse templates">Templates</button>
-                                <button onclick="window.spAIImage()" class="sp-btn sp-btn-ghost !h-8" title="Generate an image with AI">AI Image</button>
-                                <button onclick="window.spGenerateSitemap()" class="sp-btn sp-btn-ghost !h-8" title="Download sitemap.xml">Sitemap</button>
-                                <button onclick="window.spStartTour()" class="sp-btn sp-btn-ghost !h-8" title="Start onboarding tour">Tour</button>
-                                <select id="page-switcher" onchange="window.spSwitchPage(this.value)" class="sp-btn sp-btn-ghost !h-8 bg-transparent" title="Switch page"><option value="0">Home</option></select>
-                                <button onclick="window.spAddPage()" class="sp-btn sp-btn-ghost !h-8" title="Add a page">+ Page</button>
                                 <button onclick="window.spMarkPublished()" class="sp-btn sp-btn-ghost !h-8" title="Mark current build as published">Mark published</button>
                                 <button id="builder-publish-btn" onclick="publishCurrentWebsite()" class="sp-btn sp-btn-ghost !h-8" title="Send this build to your chosen domain through the Worker">Publish</button>
                                 <button onclick="window.spSharePreview()" class="sp-btn sp-btn-ghost !h-8" title="Create a shareable preview link">Share</button>
@@ -2928,7 +2923,8 @@ a{color:inherit}
       + parts.join('\n') + '\n'
       + '<script src="https://cdn.jsdelivr.net/npm/lenis@1/dist/lenis.min.js"><\/script>\n'
       + '<script>' + runtime + '<\/script>\n'
-      + '<script>(function(){try{var k="webster_pv";var n=parseInt(localStorage.getItem(k)||"0",10)+1;localStorage.setItem(k,String(n));if(window.navigator&&navigator.sendBeacon){navigator.sendBeacon("/analytics",JSON.stringify({page:location.pathname,views:n,ts:Date.now()}));}}catch(e){}})();<\/script>\n'
+      + '<script>(function(){try{var k="webster_pv";var n=parseInt(localStorage.getItem(k)||"0",10)+1;localStorage.setItem(k,String(n));if(window.navigator&&navigator.sendBeacon){navigator.sendBeacon("/api/analytics",JSON.stringify({siteId:' + JSON.stringify(String(state.brandName || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-')) + '}));}}catch(e){}})();<\/script>\n'
+
       + '</body>\n</html>';
   };
 
@@ -3487,20 +3483,6 @@ a{color:inherit}
     input.click();
   };
 
-  window.spAIEditInPlace = async function (instruction) {
-    const bridge = window.SparkWebster; if (!bridge) return;
-    const current = (typeof generateWebsiteRawHtmlString === 'function') ? generateWebsiteRawHtmlString() : '';
-    try {
-      const res = await bridge.callCloudflare('/api/ai/edit', { method: 'POST', body: JSON.stringify({ instruction, html: current }) });
-      if (res && res.html) {
-        const blob = new Blob([res.html], { type: 'text/html' });
-        const url = URL.createObjectURL(blob);
-        window.open(url, '_blank');
-        window.showCustomToastSystem?.('Edited', 'Preview opened in a new tab.', 'success');
-      }
-    } catch (e) { window.showCustomToastSystem?.('AI edit failed', e?.message || '', 'error'); }
-  };
-
   window.spExportData = async function () {
     const user = window.SparkFirebase?.auth?.currentUser;
     if (!user) { window.showCustomToastSystem?.('Sign in first', '', 'error'); return; }
@@ -3527,37 +3509,6 @@ a{color:inherit}
     } catch (e) { window.showCustomToastSystem?.('Delete failed', e?.message || '', 'error'); }
   };
 
-  // Multi-page support
-  websiteState.pages = websiteState.pages || [{ name: 'Home', sections: JSON.parse(JSON.stringify(websiteState.sections || [])) }];
-  websiteState.activePage = websiteState.activePage || 0;
-  function spRenderPageSwitcher() {
-    const sel = document.getElementById('page-switcher'); if (!sel) return;
-    sel.innerHTML = (websiteState.pages || []).map((p, i) => '<option value="' + i + '"' + (i === websiteState.activePage ? ' selected' : '') + '>' + (window.sparkEsc ? window.sparkEsc(p.name) : p.name) + '</option>').join('');
-  }
-  window.spSwitchPage = function (idx) {
-    idx = parseInt(idx, 10);
-    if (isNaN(idx) || idx < 0 || idx >= (websiteState.pages || []).length) return;
-    // Save current sections into current page.
-    const cur = websiteState.activePage || 0;
-    if (websiteState.pages[cur]) websiteState.pages[cur].sections = JSON.parse(JSON.stringify(websiteState.sections || []));
-    websiteState.activePage = idx;
-    websiteState.sections = JSON.parse(JSON.stringify(websiteState.pages[idx].sections || []));
-    renderActiveComponentManagerStack(); compileWebsitePreviewCanvas();
-    spRenderPageSwitcher();
-  };
-  window.spAddPage = function () {
-    const name = prompt('Page name:', 'Page ' + ((websiteState.pages || []).length + 1));
-    if (!name) return;
-    // Save current.
-    const cur = websiteState.activePage || 0;
-    if (websiteState.pages[cur]) websiteState.pages[cur].sections = JSON.parse(JSON.stringify(websiteState.sections || []));
-    websiteState.pages = websiteState.pages || [];
-    websiteState.pages.push({ name, sections: [{ id: 'hero', type: 'hero', visible: true, emoji: '🚀', data: { title: name, subtitle: '' } }] });
-    window.spSwitchPage(websiteState.pages.length - 1);
-    spRenderPageSwitcher();
-  };
-  setTimeout(spRenderPageSwitcher, 1000);
-
   window.spShowTemplates = function () {
     const keys = ['coffee', 'saas', 'portfolio', 'restaurant', 'agency', 'kinetix'];
     const labels = ['Coffee shop', 'SaaS product', 'Portfolio', 'Restaurant', 'Agency', 'Kinetix'];
@@ -3570,45 +3521,9 @@ a{color:inherit}
     else window.showCustomToastSystem?.('Templates', 'Apply not available.', 'info');
   };
 
-  window.spAIImage = async function () {
-    const p = window.prompt('Describe the image:');
-    if (!p) return;
-    const prompt = p;
-    const bridge = window.SparkWebster; if (!bridge) return;
-    try {
-      const res = await bridge.callCloudflare('/api/ai/image', { method: 'POST', body: JSON.stringify({ prompt }) });
-      window.showCustomToastSystem?.('AI image', res?.message || 'Requested.', res?.ok ? 'success' : 'error');
-    } catch (e) { window.showCustomToastSystem?.('AI image failed', e?.message || '', 'error'); }
-  };
-
-  window.spStartTour = function () {
-    const steps = [
-      'Welcome to Webster. Click "+ Block" to add a section.',
-      'Use the chat on the right to ask AI to build or edit.',
-      'Click "Publish" to send your site live.',
-      'Open Settings to manage sites, forms, and brand kit.'
-    ];
-    let i = 0;
-    const show = () => { if (i >= steps.length) { window.showCustomToastSystem?.('Tour done', 'You are ready.', 'success'); return; } window.showCustomToastSystem?.('Tour ' + (i + 1) + '/' + steps.length, steps[i], 'info'); i++; setTimeout(show, 2500); };
-    show();
-  };
-
   window.spErrorLog = [];
   window.addEventListener('error', (e) => { window.spErrorLog.push({ msg: e.message, at: new Date().toISOString() }); if (window.spErrorLog.length > 50) window.spErrorLog.shift(); });
   window.spShowErrors = function () { console.table(window.spErrorLog); window.showCustomToastSystem?.('Errors', window.spErrorLog.length + ' captured. See console.', 'info'); };
-
-  /* ---------- SEO helpers for exported sites ---------- */
-  window.spGenerateSitemap = function () {
-    const siteId = String(websiteState?.brandName || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-');
-    const xml = '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>./</loc></url></urlset>';
-    const blob = new Blob([xml], { type: 'application/xml' });
-    const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'sitemap.xml'; a.click(); URL.revokeObjectURL(url);
-  };
-  window.spGenerateRobots = function () {
-    const txt = 'User-agent: *\nAllow: /\nSitemap: ./sitemap.xml';
-    const blob = new Blob([txt], { type: 'text/plain' });
-    const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'robots.txt'; a.click(); URL.revokeObjectURL(url);
-  };
 
   window.spMarkPublished = async function () {
     const store = window.SparkFirestore, user = window.SparkFirebase?.auth?.currentUser;
