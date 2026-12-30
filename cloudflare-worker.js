@@ -303,28 +303,31 @@ export default {
       let body = {}; try { body = await request.json(); } catch {}
       const prompt = String(body.prompt || "").slice(0, 500);
       if (!prompt) return json({error: "prompt is required"}, 400, cors);
-      const model = (env && env.AI_IMAGE_MODEL) || "imagen-3.0-generate-002";
+      const model = (env && env.AI_IMAGE_MODEL) || "gemini-2.5-flash-image";
       let bytes = null, contentType = "image/png";
-      try {
-        const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":predict?key=" + encodeURIComponent(aiKey), {
-          method: "POST",
-          headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({instances: [{prompt}], parameters: {sampleCount: 1}})
-        });
-        const data = await res.json().catch(() => ({}));
-        const pred = data && Array.isArray(data.predictions) ? data.predictions[0] : null;
-        if (pred && pred.bytesBase64Encoded) {
-          const bin = atob(pred.bytesBase64Encoded);
-          const arr = new Uint8Array(bin.length);
-          for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-          bytes = arr;
-          contentType = pred.mimeType || "image/png";
-        }
-      } catch {}
-      // Fallback: Gemini native generateContent with image modality.
+      // Imagen models use :predict; Gemini image models use :generateContent.
+      if (/^imagen/i.test(model)) {
+        try {
+          const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":predict?key=" + encodeURIComponent(aiKey), {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({instances: [{prompt}], parameters: {sampleCount: 1}})
+          });
+          const data = await res.json().catch(() => ({}));
+          const pred = data && Array.isArray(data.predictions) ? data.predictions[0] : null;
+          if (pred && pred.bytesBase64Encoded) {
+            const bin = atob(pred.bytesBase64Encoded);
+            const arr = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+            bytes = arr;
+            contentType = pred.mimeType || "image/png";
+          }
+        } catch {}
+      }
+      // Gemini native generateContent with image modality.
       if (!bytes) {
         try {
-          const m = (env && env.AI_IMAGE_MODEL) || "gemini-2.0-flash-exp";
+          const m = /^imagen/i.test(model) ? "gemini-2.5-flash-image" : model;
           const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(m) + ":generateContent?key=" + encodeURIComponent(aiKey), {
             method: "POST",
             headers: {"Content-Type": "application/json"},
@@ -379,18 +382,90 @@ export default {
       }
     }
 
+    function isBlockedHost(host) {
+      host = String(host || "").toLowerCase().trim();
+      if (!host) return true;
+      // Block localhost and common internal names.
+      if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) return true;
+      // Strip brackets for IPv6.
+      const h = host.replace(/^\[|\]$/g, "");
+      // IPv4 checks.
+      const m = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+      if (m) {
+        const [a,b,c,d] = m.slice(1).map(Number);
+        if (a === 127) return true;            // loopback
+        if (a === 10) return true;             // private
+        if (a === 192 && b === 168) return true; // private
+        if (a === 172 && b >= 16 && b <= 31) return true; // private
+        if (a === 169 && b === 254) return true; // link-local / metadata
+        if (a === 0) return true;
+        if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
+        if (a >= 224) return true; // multicast/reserved
+      }
+      // IPv6 loopback / link-local / unique-local.
+      if (h === "::1" || h === "::" || h.startsWith("fe80:") || h.startsWith("fc") || h.startsWith("fd")) return true;
+      // Block cloud metadata hostnames.
+      if (host === "metadata.google.internal" || host === "metadata" || host.endsWith(".metadata")) return true;
+      return false;
+    }
+
     if (url.pathname === "/api/import/url" && request.method === "POST") {
       let body = {}; try { body = await request.json(); } catch {}
       const target = String(body.url || "").trim();
       if (!/^https?:\/\//i.test(target)) return json({error: "A valid http(s) URL is required"}, 400, cors);
+      let parsed;
+      try { parsed = new URL(target); } catch { return json({error: "Invalid URL"}, 400, cors); }
+      if (isBlockedHost(parsed.hostname)) return json({error: "Blocked host"}, 400, cors);
+
+      const MAX_BYTES = 500 * 1024;
+      const MAX_REDIRECTS = 3;
+      let currentUrl = target;
+      let redirects = 0;
+      let response;
       try {
-        const r = await fetch(target, { headers: {"User-Agent": "Webster-Importer/1.0"} });
-        const html = await r.text();
-        if (!html) return json({error: "Empty response"}, 502, cors);
-        return json({ok: true, html: html.slice(0, 200000), status: r.status}, 200, cors);
+        while (true) {
+          response = await fetch(currentUrl, { headers: {"User-Agent": "Webster-Importer/1.0"}, redirect: "manual" });
+          if (response.status >= 300 && response.status < 400) {
+            const loc = response.headers.get("Location");
+            if (!loc) break;
+            if (redirects >= MAX_REDIRECTS) return json({error: "Too many redirects"}, 400, cors);
+            let next;
+            try { next = new URL(loc, currentUrl); } catch { return json({error: "Bad redirect"}, 400, cors); }
+            if (!/^https?:$/i.test(next.protocol)) return json({error: "Bad redirect protocol"}, 400, cors);
+            if (isBlockedHost(next.hostname)) return json({error: "Blocked redirect host"}, 400, cors);
+            currentUrl = next.toString();
+            redirects++;
+            continue;
+          }
+          break;
+        }
       } catch (e) {
         return json({error: "Fetch failed: " + (e && e.message)}, 502, cors);
       }
+      // Read with size limit.
+      const reader = response.body ? response.body.getReader() : null;
+      let received = 0;
+      const chunks = [];
+      if (reader) {
+        while (true) {
+          const {done, value} = await reader.read();
+          if (done) break;
+          received += value.byteLength;
+          if (received > MAX_BYTES) { try { await reader.cancel(); } catch {} break; }
+          chunks.push(value);
+        }
+      }
+      const buf = new Uint8Array(received > MAX_BYTES ? MAX_BYTES : received);
+      let off = 0;
+      for (const c of chunks) {
+        const n = Math.min(c.byteLength, buf.byteLength - off);
+        buf.set(c.subarray(0, n), off);
+        off += n;
+        if (off >= buf.byteLength) break;
+      }
+      const html = new TextDecoder().decode(buf);
+      if (!html) return json({error: "Empty response"}, 502, cors);
+      return json({ok: true, html: html.slice(0, 200000), status: response.status}, 200, cors);
     }
 
     if (url.pathname === "/api/ai/edit" && request.method === "POST") {

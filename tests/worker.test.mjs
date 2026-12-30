@@ -218,3 +218,212 @@ test('image upload rejects unsupported or oversized input', async () => {
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('Content-Type'), 'application/octet-stream');
 });
+
+
+async function makeAuthToken(kid = 'tk') {
+  const crypto = await import('node:crypto');
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const jwk = publicKey.export({ format: 'jwk' });
+  jwk.kid = kid; jwk.alg = 'RS256'; jwk.use = 'sig';
+  __resetFirebaseKeysForTests();
+  const realFetch = globalThis.fetch;
+  const mockFetch = async (url, ...rest) => {
+    if (String(url).includes('securetoken@system.gserviceaccount.com')) {
+      return new Response(JSON.stringify({ keys: [jwk] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return realFetch(url, ...rest);
+  };
+  globalThis.fetch = mockFetch;
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const now = Math.floor(Date.now() / 1000);
+  const header = b64({ alg: 'RS256', typ: 'JWT', kid });
+  const payload = b64({ iss: 'https://securetoken.google.com/spark-webster', aud: 'spark-webster', sub: 'tester', iat: now - 10, exp: now + 3600 });
+  const sig = crypto.sign('sha256', Buffer.from(header + '.' + payload), privateKey).toString('base64url');
+  const token = header + '.' + payload + '.' + sig;
+  return { token, restore: () => { globalThis.fetch = realFetch; }, jwk, privateKey };
+}
+
+// ---- AI image / alt-text / import endpoints ----
+
+test('AI image returns 503 when AI not configured', async () => {
+  const { token, restore } = await makeAuthToken('k1');
+  try {
+    const req = new Request('https://w.example/api/ai/image', {
+      method: 'POST', headers: corsHeaders({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }),
+      body: JSON.stringify({ prompt: 'a cat' })
+    });
+    const res = await worker.fetch(req, { ...ENV, AI_API_KEY: '', IMAGES: makeMockR2() });
+    assert.equal(res.status, 503);
+  } finally { restore(); }
+});
+
+test('AI image returns 503 when R2 not bound', async () => {
+  const { token, restore } = await makeAuthToken('k2');
+  try {
+    const req = new Request('https://w.example/api/ai/image', {
+      method: 'POST', headers: corsHeaders({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }),
+      body: JSON.stringify({ prompt: 'a cat' })
+    });
+    const res = await worker.fetch(req, { ...ENV, AI_API_KEY: 'k', AI_BASE_URL: 'https://x', AI_MODEL: 'm' });
+    assert.equal(res.status, 503);
+  } finally { restore(); }
+});
+
+test('AI image returns 400 when prompt missing', async () => {
+  __resetFirebaseKeysForTests();
+  // Use a real token by mocking firebase keys.
+  const crypto = await import('node:crypto');
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const jwk = publicKey.export({ format: 'jwk' }); jwk.kid = 'ik'; jwk.alg = 'RS256'; jwk.use = 'sig';
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, ...rest) => {
+    if (String(url).includes('securetoken@system.gserviceaccount.com')) return new Response(JSON.stringify({ keys: [jwk] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    return realFetch(url, ...rest);
+  };
+  try {
+    const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+    const now = Math.floor(Date.now() / 1000);
+    const header = b64({ alg: 'RS256', typ: 'JWT', kid: 'ik' });
+    const payload = b64({ iss: 'https://securetoken.google.com/spark-webster', aud: 'spark-webster', sub: 'u1', iat: now - 10, exp: now + 3600 });
+    const sig = crypto.sign('sha256', Buffer.from(header + '.' + payload), privateKey).toString('base64url');
+    const token = header + '.' + payload + '.' + sig;
+    const r2 = makeMockR2();
+    const req = new Request('https://w.example/api/ai/image', {
+      method: 'POST', headers: corsHeaders({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }),
+      body: JSON.stringify({ siteId: 's' })
+    });
+    const res = await worker.fetch(req, { ...ENV, AI_API_KEY: 'k', AI_IMAGE_MODEL: 'imagen-3.0-generate-002', IMAGES: r2 });
+    assert.equal(res.status, 400);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test('AI image stores bytes from Imagen response', async () => {
+  __resetFirebaseKeysForTests();
+  const crypto = await import('node:crypto');
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const jwk = publicKey.export({ format: 'jwk' }); jwk.kid = 'ik2'; jwk.alg = 'RS256'; jwk.use = 'sig';
+  const realFetch = globalThis.fetch;
+  const imgBytes = Buffer.from([1, 2, 3, 4]);
+  globalThis.fetch = async (url, ...rest) => {
+    if (String(url).includes('securetoken@system.gserviceaccount.com')) return new Response(JSON.stringify({ keys: [jwk] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    if (String(url).includes(':predict')) return new Response(JSON.stringify({ predictions: [{ bytesBase64Encoded: imgBytes.toString('base64'), mimeType: 'image/png' }] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    return realFetch(url, ...rest);
+  };
+  try {
+    const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+    const now = Math.floor(Date.now() / 1000);
+    const header = b64({ alg: 'RS256', typ: 'JWT', kid: 'ik2' });
+    const payload = b64({ iss: 'https://securetoken.google.com/spark-webster', aud: 'spark-webster', sub: 'u2', iat: now - 10, exp: now + 3600 });
+    const sig = crypto.sign('sha256', Buffer.from(header + '.' + payload), privateKey).toString('base64url');
+    const token = header + '.' + payload + '.' + sig;
+    const r2 = makeMockR2();
+    const req = new Request('https://w.example/api/ai/image', {
+      method: 'POST', headers: corsHeaders({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }),
+      body: JSON.stringify({ prompt: 'a cat', siteId: 's' })
+    });
+    const res = await worker.fetch(req, { ...ENV, AI_API_KEY: 'k', AI_IMAGE_MODEL: 'imagen-3.0-generate-002', IMAGES: r2 });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.ok, true);
+    assert.match(body.key, /^img\/s\//);
+    const stored = r2.store.get(body.key);
+    assert.deepEqual(Array.from(stored.bytes), [1, 2, 3, 4]);
+    assert.equal(stored.httpMetadata.contentType, 'image/png');
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test('AI alt-text returns text from Gemini', async () => {
+  __resetFirebaseKeysForTests();
+  const crypto = await import('node:crypto');
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const jwk = publicKey.export({ format: 'jwk' }); jwk.kid = 'ak'; jwk.alg = 'RS256'; jwk.use = 'sig';
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, ...rest) => {
+    if (String(url).includes('securetoken@system.gserviceaccount.com')) return new Response(JSON.stringify({ keys: [jwk] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    if (String(url).includes('generateContent')) return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'A fluffy cat sitting on a mat.' }] } }] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    return realFetch(url, ...rest);
+  };
+  try {
+    const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+    const now = Math.floor(Date.now() / 1000);
+    const header = b64({ alg: 'RS256', typ: 'JWT', kid: 'ak' });
+    const payload = b64({ iss: 'https://securetoken.google.com/spark-webster', aud: 'spark-webster', sub: 'u3', iat: now - 10, exp: now + 3600 });
+    const sig = crypto.sign('sha256', Buffer.from(header + '.' + payload), privateKey).toString('base64url');
+    const token = header + '.' + payload + '.' + sig;
+    const png = Buffer.from([9, 8, 7]).toString('base64');
+    const req = new Request('https://w.example/api/ai/alttext', {
+      method: 'POST', headers: corsHeaders({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }),
+      body: JSON.stringify({ data: 'data:image/png;base64,' + png })
+    });
+    const res = await worker.fetch(req, { ...ENV, AI_API_KEY: 'k', AI_MODEL: 'gemini-2.0-flash' });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.text, 'A fluffy cat sitting on a mat.');
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test('import/url blocks localhost and private IPs', async () => {
+  const { token, restore } = await makeAuthToken('k3');
+  try {
+    const cases = ['http://localhost/x', 'http://127.0.0.1/x', 'http://10.0.0.1/x', 'http://192.168.1.1/x', 'http://169.254.169.254/latest/meta-data/', 'http://[::1]/x'];
+    for (const u of cases) {
+      const req = new Request('https://w.example/api/import/url', {
+        method: 'POST', headers: corsHeaders({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }),
+        body: JSON.stringify({ url: u })
+      });
+      const res = await worker.fetch(req, { ...ENV });
+      assert.equal(res.status, 400, u);
+    }
+  } finally { restore(); }
+});
+
+test('import/url fetches and returns html', async () => {
+  const { token, restore } = await makeAuthToken('k4');
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, ...rest) => {
+    if (String(url).includes('securetoken@system.gserviceaccount.com')) return realFetch(url, ...rest);
+    if (String(url).includes('example.com')) return new Response('<html><body>hi</body></html>', { status: 200, headers: { 'Content-Type': 'text/html' } });
+    return realFetch(url, ...rest);
+  };
+  try {
+    const req = new Request('https://w.example/api/import/url', {
+      method: 'POST', headers: corsHeaders({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }),
+      body: JSON.stringify({ url: 'https://example.com/page' })
+    });
+    const res = await worker.fetch(req, ENV);
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.ok(body.html.includes('hi'));
+    assert.equal(body.status, 200);
+  } finally { globalThis.fetch = realFetch; restore(); }
+});
+
+test('import/url blocks redirect to private host', async () => {
+  const { token, restore } = await makeAuthToken('k5');
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, ...rest) => {
+    if (String(url).includes('securetoken@system.gserviceaccount.com')) return realFetch(url, ...rest);
+    if (String(url).includes('example.com')) return new Response('', { status: 302, headers: { Location: 'http://127.0.0.1/secret' } });
+    return realFetch(url, ...rest);
+  };
+  try {
+    const req = new Request('https://w.example/api/import/url', {
+      method: 'POST', headers: corsHeaders({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }),
+      body: JSON.stringify({ url: 'https://example.com/x' })
+    });
+    const res = await worker.fetch(req, ENV);
+    assert.equal(res.status, 400);
+  } finally { globalThis.fetch = realFetch; restore(); }
+});
+
+test('import/url requires valid url', async () => {
+  const { token, restore } = await makeAuthToken('k6');
+  try {
+    const req = new Request('https://w.example/api/import/url', {
+      method: 'POST', headers: corsHeaders({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }),
+      body: JSON.stringify({ url: 'not-a-url' })
+    });
+    const res = await worker.fetch(req, ENV);
+    assert.equal(res.status, 400);
+  } finally { restore(); }
+});
