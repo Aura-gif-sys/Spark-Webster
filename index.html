@@ -1623,6 +1623,8 @@
                                 <button onclick="window.spImportHtml()" class="sp-btn sp-btn-ghost !h-8" title="Import an HTML file">Import</button>
                                 <button onclick="window.spGenerateSitemap()" class="sp-btn sp-btn-ghost !h-8" title="Download sitemap.xml">Sitemap</button>
                                 <button onclick="window.spStartTour()" class="sp-btn sp-btn-ghost !h-8" title="Start onboarding tour">Tour</button>
+                                <select id="page-switcher" onchange="window.spSwitchPage(this.value)" class="sp-btn sp-btn-ghost !h-8 bg-transparent" title="Switch page"><option value="0">Home</option></select>
+                                <button onclick="window.spAddPage()" class="sp-btn sp-btn-ghost !h-8" title="Add a page">+ Page</button>
                                 <button onclick="window.spMarkPublished()" class="sp-btn sp-btn-ghost !h-8" title="Mark current build as published">Mark published</button>
                                 <button id="builder-publish-btn" onclick="publishCurrentWebsite()" class="sp-btn sp-btn-ghost !h-8" title="Send this build to your chosen domain through the Worker">Publish</button>
                                 <button onclick="window.spSharePreview()" class="sp-btn sp-btn-ghost !h-8" title="Create a shareable preview link">Share</button>
@@ -3492,6 +3494,37 @@ a{color:inherit}
       window.showCustomToastSystem?.('Account deleted', '', 'success');
     } catch (e) { window.showCustomToastSystem?.('Delete failed', e?.message || '', 'error'); }
   };
+
+  // Multi-page support
+  websiteState.pages = websiteState.pages || [{ name: 'Home', sections: JSON.parse(JSON.stringify(websiteState.sections || [])) }];
+  websiteState.activePage = websiteState.activePage || 0;
+  function spRenderPageSwitcher() {
+    const sel = document.getElementById('page-switcher'); if (!sel) return;
+    sel.innerHTML = (websiteState.pages || []).map((p, i) => '<option value="' + i + '"' + (i === websiteState.activePage ? ' selected' : '') + '>' + (window.sparkEsc ? window.sparkEsc(p.name) : p.name) + '</option>').join('');
+  }
+  window.spSwitchPage = function (idx) {
+    idx = parseInt(idx, 10);
+    if (isNaN(idx) || idx < 0 || idx >= (websiteState.pages || []).length) return;
+    // Save current sections into current page.
+    const cur = websiteState.activePage || 0;
+    if (websiteState.pages[cur]) websiteState.pages[cur].sections = JSON.parse(JSON.stringify(websiteState.sections || []));
+    websiteState.activePage = idx;
+    websiteState.sections = JSON.parse(JSON.stringify(websiteState.pages[idx].sections || []));
+    renderActiveComponentManagerStack(); compileWebsitePreviewCanvas();
+    spRenderPageSwitcher();
+  };
+  window.spAddPage = function () {
+    const name = prompt('Page name:', 'Page ' + ((websiteState.pages || []).length + 1));
+    if (!name) return;
+    // Save current.
+    const cur = websiteState.activePage || 0;
+    if (websiteState.pages[cur]) websiteState.pages[cur].sections = JSON.parse(JSON.stringify(websiteState.sections || []));
+    websiteState.pages = websiteState.pages || [];
+    websiteState.pages.push({ name, sections: [{ id: 'hero', type: 'hero', visible: true, emoji: '🚀', data: { title: name, subtitle: '' } }] });
+    window.spSwitchPage(websiteState.pages.length - 1);
+    spRenderPageSwitcher();
+  };
+  setTimeout(spRenderPageSwitcher, 1000);
 
   window.spStartTour = function () {
     const steps = [
