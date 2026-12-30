@@ -2713,6 +2713,7 @@ document.addEventListener('DOMContentLoaded', function () {
   const spChatLog = [];
   const spChatSystem = 'You are Spark Studio, a helpful assistant inside a website builder app. Answer in plain text, short and clear. When the user asks for a website, give a short plan, then tell them to open Website Builder, write the idea, and press Synthesize Blocks.';
   const spAiSetupNotice = '<b>Connect AI to chat.</b> You need to sign in and save your Cloudflare Worker URL. The Worker must hold the AI settings: <code>AI_API_KEY</code>, <code>AI_BASE_URL</code>, <code>AI_MODEL</code>.'
+    + '<br><br><b>Free option:</b> Google AI Studio. Create a free key at aistudio.google.com/apikey, then set <code>AI_API_KEY</code> to that key, <code>AI_BASE_URL</code> to <code>https://generativelanguage.googleapis.com/v1beta/openai/chat/completions</code>, and <code>AI_MODEL</code> to <code>gemini-2.0-flash</code>.'
     + '<div style="margin-top:12px"><button class="sp-btn sp-btn-sm" onclick="window.spGoToWorkerField()">Open Domain Gateway</button></div>';
 
   window.spGoToWorkerField = function () {

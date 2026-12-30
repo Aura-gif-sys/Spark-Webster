@@ -3,6 +3,10 @@
 //   AI_API_KEY  - API key from your AI provider (BytePlus ModelArk key also works here)
 //   AI_BASE_URL - full OpenAI-compatible chat completions URL from your provider
 //   AI_MODEL    - model ID from your provider
+// Free providers that work here (OpenAI-compatible):
+//   Google AI Studio: AI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/chat/completions  AI_MODEL=gemini-2.0-flash  (free key at aistudio.google.com/apikey)
+//   Groq:             AI_BASE_URL=https://api.groq.com/openai/v1/chat/completions  AI_MODEL=llama-3.3-70b-versatile  (free key at console.groq.com/keys)
+//   OpenRouter:       AI_BASE_URL=https://openrouter.ai/api/v1/chat/completions  AI_MODEL=meta-llama/llama-3.3-70b-instruct:free  (free key at openrouter.ai/keys)
 //   ALLOWED_ORIGIN (optional) - your site origin, for CORS
 // The AI key stays on the Worker and is never sent to the browser.
 export default {
