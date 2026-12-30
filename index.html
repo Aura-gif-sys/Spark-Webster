@@ -1621,6 +1621,7 @@
                                 <button onclick="window.spSaveSiteToCloud()" class="sp-btn sp-btn-ghost !h-8" title="Save this build to your cloud account">Save to Cloud</button>
                                 <button onclick="window.spAddContactSection()" class="sp-btn sp-btn-ghost !h-8" title="Add a contact form block">+ Contact</button>
                                 <button onclick="window.spImportHtml()" class="sp-btn sp-btn-ghost !h-8" title="Import an HTML file">Import</button>
+                                <button onclick="window.spShowTemplates()" class="sp-btn sp-btn-ghost !h-8" title="Browse templates">Templates</button>
                                 <button onclick="window.spGenerateSitemap()" class="sp-btn sp-btn-ghost !h-8" title="Download sitemap.xml">Sitemap</button>
                                 <button onclick="window.spStartTour()" class="sp-btn sp-btn-ghost !h-8" title="Start onboarding tour">Tour</button>
                                 <select id="page-switcher" onchange="window.spSwitchPage(this.value)" class="sp-btn sp-btn-ghost !h-8 bg-transparent" title="Switch page"><option value="0">Home</option></select>
@@ -3525,6 +3526,15 @@ a{color:inherit}
     spRenderPageSwitcher();
   };
   setTimeout(spRenderPageSwitcher, 1000);
+
+  window.spShowTemplates = function () {
+    const names = ['SaaS Landing', 'Portfolio', 'Restaurant', 'Agency', 'E-commerce'];
+    const pick = prompt('Templates:\n' + names.map((n, i) => (i + 1) + '. ' + n).join('\n') + '\n\nEnter number to apply:');
+    const idx = parseInt(pick, 10) - 1;
+    if (isNaN(idx) || idx < 0 || idx >= names.length) return;
+    if (typeof window.spApplyTemplate === 'function') window.spApplyTemplate(names[idx]);
+    else window.showCustomToastSystem?.('Templates', 'Apply not available.', 'info');
+  };
 
   window.spStartTour = function () {
     const steps = [
