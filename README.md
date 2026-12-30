@@ -31,7 +31,7 @@ AI setup (Worker -> Settings -> Variables):
 
 The Worker sends `{messages, temperature, max_tokens}` to `AI_BASE_URL` with `Authorization: Bearer AI_API_KEY`, and returns `{text}`. The key never goes to the browser. To use AI, the user must sign in and save the Worker URL in Domain Gateway. `/api/health` reports `ai: true` when all three AI settings exist.
 
-The included Worker intentionally does not fake registrar availability, DNS changes, or publishing success. Those are the production integrations to complete with your Cloudflare/registrar account. Its `Authorization: Bearer` header is not verified yet; add Firebase ID token verification in the Worker before production use.
+The included Worker intentionally does not fake registrar availability, DNS changes, or publishing success. Those are the production integrations to complete with your Cloudflare/registrar account. The Worker verifies Firebase ID tokens (RS256 via Google's JWK endpoint) on every request, including /api/health.
 
 Free AI providers (no credit card): the Worker is provider-agnostic. Recommended: Google AI Studio.
 - `AI_API_KEY`: key from aistudio.google.com/apikey

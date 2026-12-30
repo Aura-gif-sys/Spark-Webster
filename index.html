@@ -834,14 +834,20 @@
         window.checkDomainString = checkDomainString;
 
         function renderDomainRow(base, tld, cost) {
+            const safeBase = String(base ?? '').replace(/[^a-zA-Z0-9.-]/g, '');
+            const safeTld = String(tld ?? '').replace(/[^a-zA-Z.]/g, '');
+            const safeCost = String(cost ?? '').replace(/[^0-9.]/g, '');
+            const domain = safeBase + safeTld;
+            const jsDomain = domain.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+            const jsCost = safeCost.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
             return `
                 <div class="flex items-center justify-between p-3.5 bg-[#111113] border border-zinc-800/80 oneui-squircle-sm hover:border-zinc-700/60 oneui-transition">
                     <div class="min-w-0 pr-2">
-                        <span class="text-xs font-semibold text-zinc-100 truncate block">${base}<span class="text-indigo-400 font-bold">${tld}</span></span>
+                        <span class="text-xs font-semibold text-zinc-100 truncate block">${safeBase}<span class="text-indigo-400 font-bold">${safeTld}</span></span>
                         <span class="block text-[10px] text-emerald-400 font-medium mt-0.5">Available for setup</span>
                     </div>
-                    <button onclick="executeDomainPurchase('${base}${tld}', '${cost}')" class="bg-zinc-100 hover:bg-white text-zinc-950 text-[10px] font-bold px-3 py-1.5 oneui-squircle-sm oneui-transition shadow-sm flex-shrink-0">
-                        \$${cost}
+                    <button onclick="executeDomainPurchase('${jsDomain}', '${jsCost}')" class="bg-zinc-100 hover:bg-white text-zinc-950 text-[10px] font-bold px-3 py-1.5 oneui-squircle-sm oneui-transition shadow-sm flex-shrink-0">
+                        \$${safeCost}
                     </button>
 
                 </div>
@@ -2914,7 +2920,7 @@ a{color:inherit}
       + '<head>\n<meta charset="UTF-8">\n<meta name="viewport" content="width=device-width, initial-scale=1.0">\n'
       + '<title>' + sparkEsc(state.brandName) + '</title>\n'
       + '<link rel="preconnect" href="https://fonts.googleapis.com">\n'
-      + '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">\n'
+      + '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=UnifrakturMaguntia&display=swap">\n'
       + '<style>' + css + '</style>\n</head>\n<body>\n'
       + parts.join('\n') + '\n'
       + '<script src="https://cdn.jsdelivr.net/npm/lenis@1/dist/lenis.min.js"><\/script>\n'

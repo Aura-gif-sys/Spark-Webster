@@ -67,7 +67,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const requestOrigin = request.headers.get("Origin") || "";
-    const allowedOrigin = ((env.ALLOWED_ORIGIN && requestOrigin === env.ALLOWED_ORIGIN) || /^https:\/\/[a-z0-9-]+\.pages\.dev$/.test(requestOrigin))
+    const allowedOrigin = ((env.ALLOWED_ORIGIN && requestOrigin === env.ALLOWED_ORIGIN) || /^https:\/\/[a-z0-9.-]+\.pages\.dev$/.test(requestOrigin))
       ? requestOrigin
       : (env.ALLOWED_ORIGIN || "*");
     const cors = {
