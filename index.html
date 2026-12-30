@@ -1622,6 +1622,7 @@
                                 <button onclick="window.spAddContactSection()" class="sp-btn sp-btn-ghost !h-8" title="Add a contact form block">+ Contact</button>
                                 <button onclick="window.spImportHtml()" class="sp-btn sp-btn-ghost !h-8" title="Import an HTML file">Import</button>
                                 <button onclick="window.spShowTemplates()" class="sp-btn sp-btn-ghost !h-8" title="Browse templates">Templates</button>
+                                <button onclick="window.spAIImage()" class="sp-btn sp-btn-ghost !h-8" title="Generate an image with AI">AI Image</button>
                                 <button onclick="window.spGenerateSitemap()" class="sp-btn sp-btn-ghost !h-8" title="Download sitemap.xml">Sitemap</button>
                                 <button onclick="window.spStartTour()" class="sp-btn sp-btn-ghost !h-8" title="Start onboarding tour">Tour</button>
                                 <select id="page-switcher" onchange="window.spSwitchPage(this.value)" class="sp-btn sp-btn-ghost !h-8 bg-transparent" title="Switch page"><option value="0">Home</option></select>
@@ -3534,6 +3535,17 @@ a{color:inherit}
     if (isNaN(idx) || idx < 0 || idx >= names.length) return;
     if (typeof window.spApplyTemplate === 'function') window.spApplyTemplate(names[idx]);
     else window.showCustomToastSystem?.('Templates', 'Apply not available.', 'info');
+  };
+
+  window.spAIImage = async function () {
+    const p = window.prompt('Describe the image:');
+    if (!p) return;
+    const prompt = p;
+    const bridge = window.SparkWebster; if (!bridge) return;
+    try {
+      const res = await bridge.callCloudflare('/api/ai/image', { method: 'POST', body: JSON.stringify({ prompt }) });
+      window.showCustomToastSystem?.('AI image', res?.message || 'Requested.', res?.ok ? 'success' : 'error');
+    } catch (e) { window.showCustomToastSystem?.('AI image failed', e?.message || '', 'error'); }
   };
 
   window.spStartTour = function () {

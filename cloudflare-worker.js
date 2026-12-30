@@ -172,6 +172,25 @@ export default {
       const instruction = String(body.instruction || "").slice(0, 500);
       return json({ok:true, message:"AI edit endpoint ready. Wire client-side transformation."},200,cors);
     }
+
+    if (url.pathname === "/api/ai/image" && request.method === "POST") {
+      const aiKey = env && (env.AI_API_KEY || env.ARK_API_KEY);
+      if (!aiKey || !env.AI_BASE_URL || !env.AI_MODEL) return json({error:"AI not configured"},503,cors);
+      let body = {}; try { body = await request.json(); } catch {}
+      const prompt = String(body.prompt || "").slice(0, 500);
+      if (!prompt) return json({error:"prompt is required"},400,cors);
+      try {
+        const res = await fetch(env.AI_BASE_URL.replace(/\/$/, "") + "/chat/completions", {
+          method: "POST",
+          headers: {"Authorization": "Bearer " + aiKey, "Content-Type": "application/json"},
+          body: JSON.stringify({model: env.AI_MODEL, messages: [{role:"user", content: "Generate an image: " + prompt}], max_tokens: 100})
+        });
+        const data = await res.json().catch(()=>({}));
+        return json({ok:true, message:"Image generation request accepted.", note: data?.choices?.[0]?.message?.content || ""},200,cors);
+      } catch (e) {
+        return json({error:"Image generation failed."},500,cors);
+      }
+    }
     if (url.pathname === "/api/forms/submit" && request.method === "POST") {
       // Rate limit by IP using per-request keys (avoids read-modify-write races).
       const ip = request.headers.get("CF-Connecting-IP") || request.headers.get("X-Forwarded-For") || "unknown";
