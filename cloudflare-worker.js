@@ -86,7 +86,7 @@ export default {
       const m = url.pathname.match(/^\/s\/([a-zA-Z0-9-]+)$/);
       if (m && env && env.SUBMISSIONS) {
         const html = await env.SUBMISSIONS.get("html:" + m[1]);
-        if (html) return new Response(html, {status: 200, headers: {"Content-Type": "text/html; charset=utf-8", ...cors}});
+        if (html) return new Response(html, {status: 200, headers: {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=300, s-maxage=600", ...cors}});
       }
       // Custom domain: look up domain mapping.
       const host = (request.headers.get("Host") || "").split(":")[0];
@@ -94,7 +94,7 @@ export default {
         const siteId = await env.SUBMISSIONS.get("domain:" + host);
         if (siteId) {
           const html = await env.SUBMISSIONS.get("html:" + siteId);
-          if (html) return new Response(html, {status: 200, headers: {"Content-Type": "text/html; charset=utf-8"}});
+          if (html) return new Response(html, {status: 200, headers: {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=300, s-maxage=600"}});
         }
       }
     }
@@ -104,19 +104,17 @@ export default {
       return json({ok:true},200,cors);
     }
     if (url.pathname === "/api/forms/submit" && request.method === "POST") {
-      // Rate limit by IP.
+      // Rate limit by IP using per-request keys (avoids read-modify-write races).
       const ip = request.headers.get("CF-Connecting-IP") || request.headers.get("X-Forwarded-For") || "unknown";
-      const rlKey = "rl:form:" + ip;
-      const now = Date.now();
-      let rl = null;
-      try { rl = env && env.SUBMISSIONS ? JSON.parse(await env.SUBMISSIONS.get(rlKey) || "null") : null; } catch {}
-      if (!rl || now - rl.start > 60000) rl = {start: now, count: 0};
-      rl.count++;
-      if (rl.count > 5) {
-        try { if (env && env.SUBMISSIONS) await env.SUBMISSIONS.put(rlKey, JSON.stringify(rl), {expirationTtl: 120}); } catch {}
-        return json({error:"Too many submissions. Try again later."},429,cors);
+      const prefix = "rl:form:" + ip + ":";
+      if (env && env.SUBMISSIONS) {
+        const recent = await env.SUBMISSIONS.list({prefix});
+        if ((recent.keys || []).length >= 5) {
+          return json({error:"Too many submissions. Try again later."},429,cors);
+        }
+        const key = prefix + Date.now() + ":" + Math.random().toString(36).slice(2, 8);
+        try { await env.SUBMISSIONS.put(key, "1", {expirationTtl: 60}); } catch {}
       }
-      try { if (env && env.SUBMISSIONS) await env.SUBMISSIONS.put(rlKey, JSON.stringify(rl), {expirationTtl: 120}); } catch {}
 
       let body = {};
       try { body = await request.json(); } catch {}
@@ -283,10 +281,11 @@ export default {
       const siteId = String(body.siteId).slice(0, 80);
       const domain = String(body.domain).slice(0, 200);
       const html = typeof body.html === "string" ? body.html : "";
-      // Store the site HTML so the Worker can serve it.
-      try { if (env && env.SUBMISSIONS && html) await env.SUBMISSIONS.put("html:" + siteId, html); } catch {}
-      // Map the custom domain to the siteId.
-      try { if (env && env.SUBMISSIONS) await env.SUBMISSIONS.put("domain:" + domain, siteId); } catch {}
+      // Store the site HTML and its domain mapping.
+      if (env && env.SUBMISSIONS) {
+        try { if (html) await env.SUBMISSIONS.put("html:" + siteId, html); } catch {}
+        try { await env.SUBMISSIONS.put("domain:" + domain, siteId); } catch {}
+      }
       const key = "publish:" + siteId + ":" + Date.now();
       const record = {siteId, domain, status: "published", ssl: "active", createdAt: new Date().toISOString()};
       try { if (env && env.SUBMISSIONS) await env.SUBMISSIONS.put(key, JSON.stringify(record)); } catch {}

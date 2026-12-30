@@ -3272,7 +3272,8 @@ a{color:inherit}
       const res = await bridge.callCloudflare('/api/forms/list?siteId=' + encodeURIComponent(siteId));
       const list = Array.isArray(res.submissions) ? res.submissions : [];
       if (!list.length) { el.textContent = 'No submissions yet.'; return; }
-      el.innerHTML = list.map((s) => '<div class="p-2 rounded-lg bg-zinc-950/60 border border-zinc-800"><div class="text-zinc-200 font-medium">' + (window.sparkEsc ? window.sparkEsc(s.name || 'Anonymous') : s.name) + ' <span class="text-zinc-500">&lt;' + (window.sparkEsc ? window.sparkEsc(s.email) : s.email) + '&gt;</span></div><div class="text-zinc-400 mt-1">' + (window.sparkEsc ? window.sparkEsc(s.message) : s.message) + '</div><div class="text-[9px] text-zinc-600 mt-1">' + (s.createdAt || '') + '</div></div>').join('');
+      const esc = (v) => window.sparkEsc ? window.sparkEsc(v) : v;
+      el.innerHTML = list.map((s) => '<div class="p-2 rounded-lg bg-zinc-950/60 border border-zinc-800"><div class="text-zinc-200 font-medium">' + esc(s.name || 'Anonymous') + ' <span class="text-zinc-500">&lt;' + esc(s.email) + '&gt;</span></div><div class="text-zinc-400 mt-1">' + esc(s.message) + '</div><div class="text-[9px] text-zinc-600 mt-1">' + (s.createdAt || '') + '</div></div>').join('');
     } catch (e) { el.textContent = e?.message || 'Failed to load.'; }
   };
 
