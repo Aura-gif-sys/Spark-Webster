@@ -692,6 +692,7 @@
                 showNotification(`Opening the ${providerType} sign-in window...`);
                 const result = await signInWithPopup(auth, makeProvider());
                 await initializeUserFirestoreRecord(result.user, result.user.displayName);
+                await fetchAndApplyUserData(result.user.uid);
 
                 showNotification(`Signed in with ${providerType}.`);
             } catch (error) {
@@ -701,38 +702,6 @@
         }
         window.runFederatedPopupAuth = runFederatedPopupAuth;
 
-        async function runMockAccountSign(name, email, currentDomain = 'None mapped', cfStatus = 'Disconnected') {
-            showNotification(`Accessing dynamic token session for ${name}...`);
-            const mockContainer = document.getElementById('auth-section');
-            mockContainer.classList.add('opacity-30', 'scale-[0.97]');
-
-            
-            setTimeout(() => {
-                userEmailDisplay.textContent = email;
-                userUidDisplay.textContent = "mock_oneui_session_node_id";
-                userCreatedDisplay.textContent = "August 2026";
-                helloUserGreeting.textContent = name;
-                profileNameInput.value = name;
-                userDomainDisplay.textContent = currentDomain;
-                userCfStatusDisplay.textContent = cfStatus;
-                
-                if (cfStatus === 'Linked & Proxied') {
-                    document.getElementById('cf-management-card').classList.remove('hidden');
-                    document.getElementById('cf-linked-domain-lbl').textContent = currentDomain;
-                } else {
-                    document.getElementById('cf-management-card').classList.add('hidden');
-                }
-                
-                authSection.classList.add('hidden');
-                appWorkspace.classList.remove('hidden');
-
-                mockContainer.classList.remove('opacity-30', 'scale-[0.97]');
-                switchWorkspaceView('chat');
-                syncStatusText.textContent = "One UI Mesh Active";
-                syncStatusText.className = "text-xs px-2.5 py-0.5 rounded-full bg-zinc-900 text-emerald-400 border border-zinc-800";
-            }, 500);
-        }
-        window.runMockAccountSign = runMockAccountSign;
 
         // --- Cloud Firestore Ledger Synchronization Logic ---
         async function initializeUserFirestoreRecord(user, fallbackDisplayName) {
@@ -823,85 +792,6 @@
         }
 
         // --- Interactive Domain Registry Processing ---
-        function checkDomainString() {
-            const input = document.getElementById('domain-search-input').value.trim().toLowerCase();
-
-            const fontContainer = document.getElementById('domain-results-container');
-            const placeholder = document.getElementById('domain-search-placeholder');
-            
-            if(!input) {
-                showNotification("Please supply an allocation string identifier.", "error");
-                return;
-            }
-            
-            const baseString = input.replace(/\.[a-z]+$/, "");
-            placeholder.classList.add('hidden');
-            fontContainer.classList.remove('hidden');
-            fontContainer.innerHTML = `
-                <div class="col-span-full flex justify-center py-6">
-                    <div class="w-5 h-5 border-2 border-zinc-700 border-t-zinc-300 rounded-full animate-spin"></div>
-                </div>
-            `;
-            
-            setTimeout(() => {
-                fontContainer.innerHTML = `
-
-                    ${renderDomainRow(baseString, '.ai', '45.00')}
-                    ${renderDomainRow(baseString, '.com', '12.00')}
-                    ${renderDomainRow(baseString, '.io', '29.00')}
-                    ${renderDomainRow(baseString, '.studio', '19.00')}
-                `;
-            }, 750);
-        }
-        window.checkDomainString = checkDomainString;
-
-        function renderDomainRow(base, tld, cost) {
-            const safeBase = String(base ?? '').replace(/[^a-zA-Z0-9.-]/g, '');
-            const safeTld = String(tld ?? '').replace(/[^a-zA-Z.]/g, '');
-            const safeCost = String(cost ?? '').replace(/[^0-9.]/g, '');
-            const domain = safeBase + safeTld;
-            const jsDomain = domain.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-            const jsCost = safeCost.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-            return `
-                <div class="flex items-center justify-between p-3.5 bg-[#111113] border border-zinc-800/80 oneui-squircle-sm hover:border-zinc-700/60 oneui-transition">
-                    <div class="min-w-0 pr-2">
-                        <span class="text-xs font-semibold text-zinc-100 truncate block">${safeBase}<span class="text-indigo-400 font-bold">${safeTld}</span></span>
-                        <span class="block text-[10px] text-emerald-400 font-medium mt-0.5">Available for setup</span>
-                    </div>
-                    <button onclick="executeDomainPurchase('${jsDomain}', '${jsCost}')" class="bg-zinc-100 hover:bg-white text-zinc-950 text-[10px] font-bold px-3 py-1.5 oneui-squircle-sm oneui-transition shadow-sm flex-shrink-0">
-                        \$${safeCost}
-                    </button>
-
-                </div>
-            `;
-        }
-
-        async function executeDomainPurchase(domainName, cost) {
-            showNotification(`Processing ledger allocation payment payload for ${domainName}...`);
-            const currentUser = auth.currentUser;
-            
-            setTimeout(async () => {
-                userDomainDisplay.textContent = domainName;
-                document.getElementById('domain-results-container').classList.add('hidden');
-                document.getElementById('domain-search-placeholder').classList.remove('hidden');
-                document.getElementById('domain-search-input').value = "";
-                
-                if (currentUser) {
-                    try {
-                        await updateDoc(doc(db, "users", currentUser.uid), {
-                            customDomain: domainName,
-                            lastUpdated: serverTimestamp()
-
-                        });
-                        await fetchAndApplyUserData(currentUser.uid);
-                    } catch(e) {
-                        console.error("Firestore domain write exception:", e);
-                    }
-                }
-                showNotification(`Successfully provisioned custom string: ${domainName}. Now link Cloudflare zones below.`, 'success');
-            }, 1200);
-        }
-        window.executeDomainPurchase = executeDomainPurchase;
 
         // Cloudflare actions are handled by window.SparkWebster in the script at the end of the page.
         // It sends the Firebase ID token to the Cloudflare Worker. No Cloudflare token is kept in this page.
@@ -924,94 +814,6 @@
         window.toggleProxyCloud = toggleProxyCloud;
 
         // --- Execute Dual-Pipeline Prompt Thread Actions connected to Reasoning AI Clusters ---
-        function submitPromptString(text) {
-            if (!text || text.trim() === "") return;
-            
-            geminiStarterView.classList.add('hidden');
-
-            activeChatView.classList.remove('hidden');
-
-            const userMsg = document.createElement('div');
-            userMsg.className = "flex justify-end mb-5 animate-fade-in";
-            userMsg.innerHTML = `
-                <div class="max-w-[85%] sm:max-w-2xl bg-[#1c1c1f] border border-zinc-800/60 oneui-squircle-md px-4 py-2.5 text-xs sm:text-sm text-zinc-100 shadow-sm leading-relaxed">
-                    ${escapeHtml(text)}
-                </div>
-            `;
-            chatMessagesFeed.appendChild(userMsg);
-
-            // Generate Response Container showing reasoning pipeline connection logic
-            const multiAssistantMsg = document.createElement('div');
-            multiAssistantMsg.className = "space-y-4 mb-6";
-            multiAssistantMsg.innerHTML = `
-                <!-- Server Cluster A: Primary Canvas Node connected to our AI Core Reasoning Engine -->
-                <div class="flex items-start space-x-3 sm:space-x-4">
-                    <div class="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-gradient-to-b from-zinc-300 via-zinc-400 to-zinc-600 p-[1px] relative shadow-md overflow-hidden flex items-center justify-center flex-shrink-0">
-                        <div class="absolute inset-0 bg-gradient-to-tr from-zinc-500 via-zinc-400 to-zinc-300 opacity-95 rounded-xl"></div>
-
-                        <svg class="w-4 h-4 relative z-10 gemini-sparkle-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                            <defs>
-                                <linearGradient id="gemini-grad-chat" x1="0%" y1="0%" x2="100%" y2="100%">
-                                    <stop offset="0%" stop-color="#4285f4" />
-                                    <stop offset="40%" stop-color="#9b51e0" />
-                                    <stop offset="70%" stop-color="#e94560" />
-                                    <stop offset="100%" stop-color="#fca311" />
-                                </linearGradient>
-                            </defs>
-                            <path d="M12 2C12 2 12.5 8.5 14 10C15.5 11.5 22 12 22 12C22 12 15.5 12.5 14 14C12.5 15.5 12 22 12 22C12 22 11.5 15.5 10 14C8.5 12.5 2 12 2 12C2 12 8.5 11.5 10 10C11.5 8.5 12 2 12 2Z" fill="url(#gemini-grad-chat)"/>
-                        </svg>
-                    </div>
-                    <div class="flex-1 space-y-1.5 max-w-[85%] sm:max-w-2xl">
-                        <div class="text-[9px] sm:text-[10px] font-mono font-semibold text-indigo-400 tracking-wider flex flex-wrap items-center gap-1 uppercase">
-                            <span>● Core Reasoning Cluster Uplink</span>
-                            <span class="text-zinc-600 hidden sm:inline">|</span>
-                            <span class="text-emerald-400 font-medium">Refining Regeneration...</span>
-                        </div>
-                        <div class="text-xs sm:text-sm text-zinc-350 leading-relaxed bg-[#111113] p-3.5 oneui-squircle-md border border-zinc-900 shimmer-bg active-shimmer-core h-16 w-full"></div>
-
-                    </div>
-                </div>
-
-                <!-- Server Cluster B: ChatGPT Gateway Pipeline -->
-                <div class="flex items-start space-x-3 sm:space-x-4 pl-6 sm:pl-12">
-                    <div class="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[#10a37f]/10 border border-[#10a37f]/30 flex items-center justify-center flex-shrink-0 shadow-sm">
-                        <span class="text-[8px] sm:text-[10px] text-[#10a37f] font-bold">🟢</span>
-                    </div>
-                    <div class="flex-1 space-y-1.5 max-w-[85%] sm:max-w-2xl">
-                        <div class="text-[9px] sm:text-[10px] font-mono font-semibold text-[#10a37f] tracking-wider flex flex-wrap items-center gap-1">
-                            <span>● CHATGPT STREAM SERVICE</span>
-                            <span class="text-zinc-600 hidden sm:inline">|</span>
-                            <span class="text-zinc-500 font-normal">GPT-4o</span>
-                        </div>
-                        <div class="text-[11px] sm:text-xs text-zinc-400 leading-relaxed bg-[#111113]/40 p-3 oneui-squircle-sm border border-zinc-900/60 shimmer-bg active-shimmer-gpt h-12 w-full"></div>
-                    </div>
-                </div>
-            `;
-            chatMessagesFeed.appendChild(multiAssistantMsg);
-
-            chatMessagesFeed.scrollTop = chatMessagesFeed.scrollHeight;
-
-            // Stream response parameters to simulate deep reasoning loops returning fully refined updates
-            setTimeout(() => {
-                const coreShimmer = multiAssistantMsg.querySelector('.active-shimmer-core');
-                if (coreShimmer) {
-                    coreShimmer.className = "text-xs sm:text-sm text-zinc-200 leading-relaxed pl-1";
-                    coreShimmer.innerHTML = `Our core servers have synthesized and processed your intent block vectors. Through our hyper-converged reasoning network, we have compiled a refined regeneration matching your system configurations perfectly. Changes are cataloged on remote Firestore streams.`;
-                }
-                chatMessagesFeed.scrollTop = chatMessagesFeed.scrollHeight;
-            }, 1200);
-
-            setTimeout(() => {
-                const gptShimmer = multiAssistantMsg.querySelector('.active-shimmer-gpt');
-                if (gptShimmer) {
-                    gptShimmer.className = "text-[11px] sm:text-xs text-zinc-400 leading-relaxed font-mono pl-1";
-                    gptShimmer.innerHTML = `[ChatGPT-4o] Context token evaluation successful. Mapped variables correctly with target profiles. Synchronized.`;
-                }
-                chatMessagesFeed.scrollTop = chatMessagesFeed.scrollHeight;
-
-            }, 1800);
-        }
-        window.submitPromptString = submitPromptString;
 
         function escapeHtml(str) {
             return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
@@ -1065,11 +867,13 @@
                     await updateProfile(userCredential.user, { displayName: displayName });
                     await initializeUserFirestoreRecord(userCredential.user, displayName);
                     try { await sendEmailVerification(userCredential.user); } catch (e) { console.warn(e); }
+                    await fetchAndApplyUserData(userCredential.user.uid);
 
                     showNotification("Secure account schema initialized. A verification email was sent.");
                 } else {
                     const userCredential = await signInWithEmailAndPassword(auth, email, password);
                     await initializeUserFirestoreRecord(userCredential.user, userCredential.user.displayName);
+                    await fetchAndApplyUserData(userCredential.user.uid);
                     showNotification("Workspace connected successfully.");
                 }
                 emailInput.value = ''; passwordInput.value = ''; displayNameInput.value = '';
@@ -2245,83 +2049,6 @@ function saveActiveSectionEdit() {
     showCustomToastSystem("Block Saved", "Block content updated in the preview.", "success");
 }
 
-function generateWebsiteRawHtmlString() {
-    const colorMeta = colorTailwindMap[websiteState.primaryColor] || colorTailwindMap.indigo;
-
-    let aestheticStyles = "";
-    let bodyBg = "bg-white text-zinc-900";
-    let navBg = "bg-white/90 border-zinc-100";
-    let secondarySectionBg = "bg-zinc-50";
-
-    if (websiteState.theme === "minimalist") {
-        aestheticStyles = "font-family: monospace; letter-spacing: -0.01em;";
-    } else if (websiteState.theme === "dark-elegant") {
-        bodyBg = "bg-zinc-950 text-zinc-100";
-        navBg = "bg-zinc-950/90 border-zinc-900 text-white";
-        secondarySectionBg = "bg-zinc-900/40";
-    } else if (websiteState.theme === "neon-cyber") {
-        bodyBg = "bg-slate-950 text-slate-100";
-        navBg = "bg-slate-950/90 border-purple-500/10 text-white";
-        secondarySectionBg = "bg-purple-950/5 border-y border-purple-500/10";
-    }
-
-    let fullCompiledDom = `<!DOCTYPE html>\n<html lang="en">\n<head>\n    <meta charset="UTF-8">\n    <meta name="viewport" content="width=device-width, initial-scale=1.0">\n    <title>${sparkEsc(websiteState.brandName)}</title>\n    <script src="https://cdn.tailwindcss.com"><\/script>\n    <style>\n        html { scroll-behavior: smooth; }\n        .custom-studio-theme { ${aestheticStyles} }\n    <\/style>\n</head>\n<body class="${bodyBg} custom-studio-theme flex flex-col min-h-screen">\n`;
-
-    websiteState.sections.forEach(section => {
-        if (!section.visible) return;
-
-        if (section.type === "navigation") {
-            fullCompiledDom += `    <!-- Navigation Header Segment Menu Module Component Block -->\n    <nav class="sticky top-0 ${navBg} backdrop-blur-md border-b z-50 px-6 py-4 flex items-center justify-between">\n        <div class="font-bold text-base tracking-tight ${colorMeta.text}">✨ ${sparkEsc(section.data.logo)}</div>\n        <div class="hidden sm:flex items-center gap-6 text-xs font-medium">\n         `;
-            section.data.links.forEach(l => {
-                fullCompiledDom += `            <a href="#" class="hover:${colorMeta.text} transition-all">${sparkEsc(l)}</a>\n`;
-            });
-            fullCompiledDom += `        </div>\n        <button class="${colorMeta.bg} text-white text-xs font-medium h-8 px-4 rounded-full transition-all">Portal</button>\n    </nav>\n\n`;
-        }
-
-        if (section.type === "hero") {
-            let overlayGlow = "from-indigo-50/40 via-transparent to-transparent";
-            if (websiteState.theme === "dark-elegant" || websiteState.theme === "neon-cyber") {
-                overlayGlow = "from-purple-950/10 via-transparent to-transparent";
-            }
-            fullCompiledDom += `    <!-- Hero Presentation Landing Feature Frame Unit Content Layout -->\n    <section class="relative bg-gradient-to-b ${overlayGlow} px-6 py-16 md:py-24 flex flex-col items-center text-center max-w-4xl mx-auto w-full">\n        <h1 class="text-3xl md:text-5xl font-bold tracking-tight mb-5 leading-tight">${sparkEsc(section.data.headline)}</h1>\n        <p class="text-xs md:text-sm text-zinc-500 max-w-2xl mb-8 leading-relaxed">${sparkEsc(section.data.subheadline)}</p>\n        <div class="flex gap-3 items-center justify-center w-full sm:w-auto">\n            <button class="${colorMeta.bg} text-white font-medium text-xs h-10 px-6 rounded-full shadow-sm transition-all">${sparkEsc(section.data.ctaText)}</button>\n        </div>\n    </section>\n\n`;
-        }
-
-        if (section.type === "features") {
-            fullCompiledDom += `    <!-- Grid Columns Features Data Summary Inventory Segment Block Container -->\n    <section class="${secondarySectionBg} px-6 py-12 border-y border-zinc-100/10">\n        <div class="max-w-5xl mx-auto">\n            <h2 class="text-xl font-bold text-center mb-8">${sparkEsc(section.data.title)}</h2>\n            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">\n`;
-            section.data.items.forEach(item => {
-                fullCompiledDom += `                <div class="bg-white/40 border border-zinc-200 p-5 rounded-xl shadow-sm">\n                    <div class="${colorMeta.text} text-xs font-bold mb-2">✨</div>\n                    <h3 class="text-sm font-bold mb-1.5">${sparkEsc(item.title)}</h3>\n                    <p class="text-xs text-zinc-500 leading-relaxed">${sparkEsc(item.desc)}</p>\n                </div>\n`;
-            });
-            fullCompiledDom += `            </div>\n        </div>\n    </section>\n\n`;
-        }
-
-        if (section.type === "pricing") {
-            fullCompiledDom += `    <!-- Pricing Allotment Grid Matrix Tier Table Block -->\n    <section class="px-6 py-12 max-w-5xl mx-auto w-full">\n        <h2 class="text-xl font-bold text-center mb-8">${sparkEsc(section.data.title)}</h2>\n        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">\n`;
-            section.data.items.forEach(item => {
-                fullCompiledDom += `            <div class="border border-zinc-200 rounded-xl p-5 flex flex-col justify-between bg-white shadow-sm hover:border-zinc-300 transition-all">\n                <div>\n                    <h4 class="font-bold text-xs text-zinc-800 uppercase tracking-wide mb-1">${sparkEsc(item.name)}</h4>\n                    <div class="text-xl font-extrabold ${colorMeta.text} mb-2">${sparkEsc(item.price)}</div>\n                    <p class="text-[11px] text-zinc-500 leading-normal mb-4">${sparkEsc(item.desc)}</p>\n                </div>\n                <button class="w-full text-center ${colorMeta.bg} text-white text-[11px] font-medium h-8 rounded-lg transition-all shadow-sm">Select Plan</button>\n            </div>\n`;
-            });
-            fullCompiledDom += `        </div>\n    </section>\n\n`;
-        }
-
-        if (section.type === "products") {
-            fullCompiledDom += `    <!-- Catalog Cards System Pricing Models Grid Block Content Row List -->\n    <section class="px-6 py-12 max-w-5xl mx-auto w-full">\n        <h2 class="text-xl font-bold text-center mb-8">${sparkEsc(section.data.title)}</h2>\n        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">\n`;
-            section.data.items.forEach(item => {
-                fullCompiledDom += `            <div class="border border-zinc-200 rounded-xl overflow-hidden flex flex-col bg-white shadow-sm">\n                <div class="h-40 bg-zinc-50 flex items-center justify-center text-zinc-400 font-mono text-[10px] relative">\n                    Asset Visual Mock Window Space\n                    <span class="absolute top-2 right-2 bg-zinc-900 text-white font-semibold px-2 py-0.5 rounded text-[10px]">${sparkEsc(item.price)}</span>\n                </div>\n                <div class="p-4 flex-1 flex flex-col justify-between">\n                    <div>\n                        <h4 class="font-bold text-sm mb-1">${sparkEsc(item.name)}</h4>\n                        <p class="text-[11px] text-zinc-500 leading-normal mb-3">${sparkEsc(item.desc)}</p>\n                    </div>\n                    <button class="w-full text-center border ${colorMeta.border} ${colorMeta.text} text-[11px] font-medium h-8 rounded-lg transition-all">Acquire Block Allocation</button>\n                </div>\n            </div>\n`;
-            });
-            fullCompiledDom += `        </div>\n    </section>\n\n`;
-        }
-
-        if (section.type === "footer") {
-            fullCompiledDom += `    <!-- Copyright Banner Base Segment Columns Blocks Element -->\n    <footer class="mt-auto bg-zinc-900 text-zinc-400 px-6 py-8 border-t border-zinc-800 text-[11px] text-center">\n        <div class="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">\n            <p>${sparkEsc(section.data.copyright)}</p>\n            <div class="flex items-center gap-3">\n         `;
-            section.data.socials.forEach(s => {
-                fullCompiledDom += `                <a href="#" class="hover:text-white transition-all">${sparkEsc(s)}</a>\n`;
-            });
-            fullCompiledDom += `            </div>\n        </div>\n    </footer>\n`;
-        }
-    });
-
-    fullCompiledDom += `</body>\n</html>`;
-    return fullCompiledDom;
-}
 
 function compileWebsitePreviewCanvas() {
     const rawHtml = generateWebsiteRawHtmlString();
