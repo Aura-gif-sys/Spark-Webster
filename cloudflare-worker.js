@@ -272,6 +272,22 @@ export default {
       return json({ok: true, message: "Thanks. Your message was received."}, 200, cors);
     }
 
+        // Public image serving from R2.
+    const imgMatch = url.pathname.match(/^\/api\/images\/(.+)$/);
+    if (imgMatch && request.method === "GET") {
+      if (!env || !env.IMAGES) return json({error: "Image storage not configured."}, 503, cors);
+      const key = decodeURIComponent(imgMatch[1]);
+      try {
+        const obj = await env.IMAGES.get(key);
+        if (!obj) return json({error: "Not found"}, 404, cors);
+        const ct = (obj.httpMetadata && obj.httpMetadata.contentType) || "application/octet-stream";
+        const headers = {"Content-Type": ct, "Cache-Control": "public, max-age=31536000, immutable", ...cors};
+        return new Response(obj.body, {status: 200, headers});
+      } catch (e) {
+        return json({error: "Storage failed"}, 500, cors);
+      }
+    }
+
     // Auth required from here.
     const auth = request.headers.get("Authorization") || "";
     const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
@@ -487,21 +503,6 @@ export default {
       try { await env.IMAGES.put(key, bytes, {httpMetadata: {contentType}}); } catch (e) { return json({error: "Storage failed: " + (e && e.message)}, 500, cors); }
       const url = "/api/images/" + key;
       return json({ok: true, key, url}, 200, cors);
-    }
-
-    const imgMatch = url.pathname.match(/^\/api\/images\/(.+)$/);
-    if (imgMatch && request.method === "GET") {
-      if (!env || !env.IMAGES) return json({error: "Image storage not configured."}, 503, cors);
-      const key = decodeURIComponent(imgMatch[1]);
-      try {
-        const obj = await env.IMAGES.get(key);
-        if (!obj) return json({error: "Not found"}, 404, cors);
-        const ct = (obj.httpMetadata && obj.httpMetadata.contentType) || "application/octet-stream";
-        const headers = {"Content-Type": ct, "Cache-Control": "public, max-age=31536000, immutable", ...cors};
-        return new Response(obj.body, {status: 200, headers});
-      } catch (e) {
-        return json({error: "Storage failed"}, 500, cors);
-      }
     }
 
     return json({error: "Not found"}, 404, cors);
