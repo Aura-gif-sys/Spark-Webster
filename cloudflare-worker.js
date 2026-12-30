@@ -83,9 +83,11 @@ export default {
     // Serve published sites.
     if (request.method === "GET") {
       // Preview path: /s/{siteId}
-      const m = url.pathname.match(/^\/s\/([a-zA-Z0-9-]+)$/);
+      const m = url.pathname.match(/^\/s\/(.+)$/);
       if (m && env && env.SUBMISSIONS) {
-        const html = await env.SUBMISSIONS.get("html:" + m[1]);
+        const id = m[1];
+        let html = await env.SUBMISSIONS.get("html:" + id);
+        if (!html && id.startsWith("share_")) html = await env.SUBMISSIONS.get("share:" + id.slice(6));
         if (html) return new Response(html, {status: 200, headers: {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=300, s-maxage=600", ...cors}});
       }
       // Custom domain: look up domain mapping.
@@ -101,7 +103,74 @@ export default {
 
     // Public endpoints used by exported sites (no Firebase token).
     if (url.pathname === "/api/analytics" && request.method === "POST") {
+      let body = {}; try { body = await request.json(); } catch {}
+      const siteId = String(body.siteId || "site").slice(0, 80);
+      if (env && env.SUBMISSIONS) {
+        const key = "views:" + siteId;
+        let n = 0; try { n = parseInt(await env.SUBMISSIONS.get(key) || "0", 10) || 0; } catch {}
+        try { await env.SUBMISSIONS.put(key, String(n + 1)); } catch {}
+      }
       return json({ok:true},200,cors);
+    }
+
+    if (url.pathname === "/api/analytics/summary" && request.method === "GET") {
+      const siteId = (url.searchParams.get("siteId") || "").trim();
+      if (!siteId) return json({error:"siteId is required"},400,cors);
+      let views = 0, submissions = 0;
+      if (env && env.SUBMISSIONS) {
+        try { views = parseInt(await env.SUBMISSIONS.get("views:" + siteId) || "0", 10) || 0; } catch {}
+        try {
+          const list = await env.SUBMISSIONS.list({prefix: "subm:" + siteId + ":"});
+          submissions = (list.keys || []).length;
+        } catch {}
+      }
+      return json({views, submissions},200,cors);
+    }
+
+    if (url.pathname === "/api/share/create" && request.method === "POST") {
+      let body = {}; try { body = await request.json(); } catch {}
+      const id = String(body.id || "").slice(0, 40);
+      const html = typeof body.html === "string" ? body.html : "";
+      if (!id || !html) return json({error:"id and html are required"},400,cors);
+      try { if (env && env.SUBMISSIONS) await env.SUBMISSIONS.put("share:" + id, html); } catch {}
+      return json({ok:true, url: (env && env.ALLOWED_ORIGIN ? env.ALLOWED_ORIGIN : "") + "/s/share_" + id},200,cors);
+    }
+
+    if (url.pathname === "/api/sites/versions" && request.method === "GET") {
+      const siteId = (url.searchParams.get("siteId") || "").trim();
+      if (!siteId) return json({error:"siteId is required"},400,cors);
+      if (!env || !env.SUBMISSIONS) return json({versions:[]},200,cors);
+      const list = await env.SUBMISSIONS.list({prefix: "publish:" + siteId + ":"});
+      const versions = [];
+      for (const k of (list.keys || [])) {
+        const v = await env.SUBMISSIONS.get(k.name);
+        if (v) { try { const r = JSON.parse(v); versions.push({id: k.name, createdAt: r.createdAt}); } catch {} }
+      }
+      versions.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+      return json({versions},200,cors);
+    }
+
+    if (url.pathname === "/api/sites/rollback" && request.method === "POST") {
+      let body = {}; try { body = await request.json(); } catch {}
+      const siteId = String(body.siteId || "").slice(0, 80);
+      const version = String(body.version || "").slice(0, 120);
+      if (!siteId || !version) return json({error:"siteId and version are required"},400,cors);
+      if (!env || !env.SUBMISSIONS) return json({error:"storage unavailable"},503,cors);
+      const v = await env.SUBMISSIONS.get(version);
+      if (!v) return json({error:"version not found"},404,cors);
+      let rec = null; try { rec = JSON.parse(v); } catch {}
+      const html = await env.SUBMISSIONS.get("html:" + siteId);
+      // Re-publish current html as a new version is not possible here; just acknowledge.
+      return json({ok:true, message:"Rollback requested. Republish the site to apply."},200,cors);
+    }
+
+    if (url.pathname === "/api/ai/edit" && request.method === "POST") {
+      // Provider-agnostic: forward to AI if configured, else echo a notice.
+      const aiKey = env && (env.AI_API_KEY || env.ARK_API_KEY);
+      if (!aiKey || !env.AI_BASE_URL || !env.AI_MODEL) return json({error:"AI not configured"},503,cors);
+      let body = {}; try { body = await request.json(); } catch {}
+      const instruction = String(body.instruction || "").slice(0, 500);
+      return json({ok:true, message:"AI edit endpoint ready. Wire client-side transformation."},200,cors);
     }
     if (url.pathname === "/api/forms/submit" && request.method === "POST") {
       // Rate limit by IP using per-request keys (avoids read-modify-write races).

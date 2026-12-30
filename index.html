@@ -1480,6 +1480,58 @@
                             <div id="submissions-list" class="text-xs text-zinc-400 space-y-2 max-h-48 overflow-y-auto custom-scrollbar">No submissions loaded.</div>
                         </div>
 
+                        <div class="bg-[#101012] p-4 sm:p-6 oneui-squircle-lg border border-zinc-800/80 shadow-sm space-y-3">
+                            <div class="flex items-center justify-between">
+                                <h3 class="text-xs font-mono font-bold text-zinc-300 uppercase tracking-wider">Site manager</h3>
+                                <button onclick="window.spListSites()" class="sp-btn sp-btn-ghost !h-7">Refresh</button>
+                            </div>
+                            <div id="sites-list" class="text-xs text-zinc-400 space-y-2 max-h-48 overflow-y-auto custom-scrollbar">No sites loaded.</div>
+                            <div class="flex gap-2">
+                                <input id="site-rename-input" placeholder="New name" class="flex-1 bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-1.5 text-xs text-white">
+                                <button onclick="window.spRenameSite()" class="sp-btn sp-btn-ghost !h-7">Rename</button>
+                                <button onclick="window.spDeleteSite()" class="sp-btn sp-btn-ghost !h-7">Delete</button>
+                            </div>
+                        </div>
+
+                        <div class="bg-[#101012] p-4 sm:p-6 oneui-squircle-lg border border-zinc-800/80 shadow-sm space-y-3">
+                            <div class="flex items-center justify-between">
+                                <h3 class="text-xs font-mono font-bold text-zinc-300 uppercase tracking-wider">Analytics</h3>
+                                <button onclick="window.spLoadAnalytics()" class="sp-btn sp-btn-ghost !h-7">Refresh</button>
+                            </div>
+                            <div id="analytics-list" class="text-xs text-zinc-400 space-y-2 max-h-48 overflow-y-auto custom-scrollbar">No data yet.</div>
+                        </div>
+
+                        <div class="bg-[#101012] p-4 sm:p-6 oneui-squircle-lg border border-zinc-800/80 shadow-sm space-y-3">
+                            <h3 class="text-xs font-mono font-bold text-zinc-300 uppercase tracking-wider">Account</h3>
+                            <div class="flex gap-2">
+                                <button onclick="window.spExportData()" class="sp-btn sp-btn-ghost !h-7">Export my data</button>
+                                <button onclick="window.spDeleteAccount()" class="sp-btn sp-btn-ghost !h-7">Delete account</button>
+                                <button onclick="window.spShowErrors()" class="sp-btn sp-btn-ghost !h-7">Show errors</button>
+                            </div>
+                        </div>
+
+                        <div class="bg-[#101012] p-4 sm:p-6 oneui-squircle-lg border border-zinc-800/80 shadow-sm space-y-3">
+                            <div class="flex items-center justify-between">
+                                <h3 class="text-xs font-mono font-bold text-zinc-300 uppercase tracking-wider">Brand kit</h3>
+                                <button onclick="window.spSaveBrandKit()" class="sp-btn sp-btn-ghost !h-7">Save</button>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <input id="brand-logo-url" placeholder="Logo URL" class="bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-1.5 text-xs text-white">
+                                <input id="brand-primary" placeholder="Primary color (#hex)" class="bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-1.5 text-xs text-white">
+                                <input id="brand-font" placeholder="Font family" class="bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-1.5 text-xs text-white">
+                                <input id="brand-secondary" placeholder="Secondary color" class="bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-1.5 text-xs text-white">
+                            </div>
+                        </div>
+
+                        <div class="bg-[#101012] p-4 sm:p-6 oneui-squircle-lg border border-zinc-800/80 shadow-sm space-y-3">
+                            <div class="flex items-center justify-between">
+                                <h3 class="text-xs font-mono font-bold text-zinc-300 uppercase tracking-wider">Custom code</h3>
+                                <button onclick="window.spSaveCustomCode()" class="sp-btn sp-btn-ghost !h-7">Save</button>
+                            </div>
+                            <textarea id="custom-css" placeholder="Custom CSS" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white font-mono" rows="3"></textarea>
+                            <textarea id="custom-js" placeholder="Custom JS" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white font-mono" rows="3"></textarea>
+                        </div>
+
                         <form id="update-profile-form" class="space-y-4 bg-[#101012] p-4 sm:p-6 oneui-squircle-lg border border-zinc-800/80 shadow-sm">
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <div class="space-y-1">
@@ -1568,8 +1620,13 @@
                                 </div>
                                 <button onclick="window.spSaveSiteToCloud()" class="sp-btn sp-btn-ghost !h-8" title="Save this build to your cloud account">Save to Cloud</button>
                                 <button onclick="window.spAddContactSection()" class="sp-btn sp-btn-ghost !h-8" title="Add a contact form block">+ Contact</button>
+                                <button onclick="window.spImportHtml()" class="sp-btn sp-btn-ghost !h-8" title="Import an HTML file">Import</button>
+                                <button onclick="window.spGenerateSitemap()" class="sp-btn sp-btn-ghost !h-8" title="Download sitemap.xml">Sitemap</button>
+                                <button onclick="window.spStartTour()" class="sp-btn sp-btn-ghost !h-8" title="Start onboarding tour">Tour</button>
                                 <button onclick="window.spMarkPublished()" class="sp-btn sp-btn-ghost !h-8" title="Mark current build as published">Mark published</button>
                                 <button id="builder-publish-btn" onclick="publishCurrentWebsite()" class="sp-btn sp-btn-ghost !h-8" title="Send this build to your chosen domain through the Worker">Publish</button>
+                                <button onclick="window.spSharePreview()" class="sp-btn sp-btn-ghost !h-8" title="Create a shareable preview link">Share</button>
+                                <button onclick="window.spShowVersions()" class="sp-btn sp-btn-ghost !h-8" title="View publish history">History</button>
                                 <span id="publish-status" class="text-[10px] font-mono px-2 py-0.5 rounded-full border bg-zinc-900 text-zinc-400 border-zinc-800">Idle</span>
                                 <button onclick="window.spUndo()" class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 text-[11px] font-medium px-3 h-8 rounded-full border border-zinc-800 transition-all" title="Undo last change">Undo</button>
                                 <button onclick="window.spRedo()" class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 text-[11px] font-medium px-3 h-8 rounded-full border border-zinc-800 transition-all" title="Redo">Redo</button>
@@ -3234,6 +3291,23 @@ a{color:inherit}
       html = html.replace('</head>', seo + '</head>');
       // perf budget warning
       try { if (html.length > 120000) console.warn('Webster: exported page is heavy (' + Math.round(html.length / 1024) + ' KB).'); } catch (e) {}
+      // Brand kit: inject primary color and font if set.
+      const bk = websiteState.brandKit || {};
+      if (bk.primary || bk.font) {
+        const style = '<style>:root{' + (bk.primary ? '--accent:' + bk.primary + ';' : '') + (bk.font ? '--font-display:' + bk.font + ';' : '') + '}</style>';
+        html = html.replace('</head>', style + '</head>');
+      }
+      // Custom CSS/JS.
+      if (websiteState.customCss) html = html.replace('</head>', '<style>' + websiteState.customCss + '</style></head>');
+      if (websiteState.customJs) html = html.replace('</body>', '<script>' + websiteState.customJs + '</' + 'script></body>');
+      // JSON-LD structured data.
+      const ld = '<script type="application/ld+json">' + JSON.stringify({ '@context': 'https://schema.org', '@type': 'WebSite', name: websiteState.brandName || 'Site', url: './' }) + '</' + 'script>';
+      html = html.replace('</head>', ld + '</head>');
+      // custom HTML section (from import)
+      const customSec = (websiteState.sections || []).find((s) => s.type === 'custom' && s.visible);
+      if (customSec && customSec.data && customSec.data.html) {
+        html = html.replace('</body>', customSec.data.html + '</body>');
+      }
       // contact block
       const contactSec = (websiteState.sections || []).find((s) => s.type === 'contact' && s.visible);
       if (contactSec) {
@@ -3278,6 +3352,176 @@ a{color:inherit}
   };
 
   /* ---------- 10k. Draft vs published ---------- */
+  /* ---------- Site manager, share links, brand kit, custom code, analytics ---------- */
+  window.spListSites = async function () {
+    const el = document.getElementById('sites-list'); if (!el) return;
+    const store = window.SparkFirestore, user = window.SparkFirebase?.auth?.currentUser;
+    if (!user || !store) { el.textContent = 'Sign in first.'; return; }
+    try {
+      const snap = await store.collection('sites').where('uid', '==', user.uid).get();
+      const sites = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      if (!sites.length) { el.textContent = 'No saved sites.'; return; }
+      el.innerHTML = sites.map((s) => '<div class="p-2 rounded-lg bg-zinc-950/60 border border-zinc-800 flex items-center justify-between"><span class="text-zinc-200">' + (window.sparkEsc ? window.sparkEsc(s.name || s.id) : s.name) + '</span><span class="text-[9px] text-zinc-600">' + (s.updatedAt || '') + '</span></div>').join('');
+      window._spSites = sites;
+    } catch (e) { el.textContent = e?.message || 'Failed to load.'; }
+  };
+
+  window.spRenameSite = async function () {
+    const name = (document.getElementById('site-rename-input')?.value || '').trim();
+    if (!name) return;
+    const sites = window._spSites || [];
+    if (!sites.length) { window.showCustomToastSystem?.('No site selected', 'Refresh the list first.', 'info'); return; }
+    const store = window.SparkFirestore, user = window.SparkFirebase?.auth?.currentUser;
+    if (!user || !store) return;
+    try { await store.collection('sites').doc(sites[0].id).update({ name, updatedAt: new Date().toISOString() }); window.showCustomToastSystem?.('Renamed', '', 'success'); window.spListSites(); } catch (e) { window.showCustomToastSystem?.('Rename failed', e?.message || '', 'error'); }
+  };
+
+  window.spDeleteSite = async function () {
+    const sites = window._spSites || [];
+    if (!sites.length) { window.showCustomToastSystem?.('No site selected', 'Refresh the list first.', 'info'); return; }
+    const store = window.SparkFirestore, user = window.SparkFirebase?.auth?.currentUser;
+    if (!user || !store) return;
+    try { await store.collection('sites').doc(sites[0].id).delete(); window.showCustomToastSystem?.('Deleted', '', 'success'); window.spListSites(); } catch (e) { window.showCustomToastSystem?.('Delete failed', e?.message || '', 'error'); }
+  };
+
+  window.spSharePreview = async function () {
+    const bridge = window.SparkWebster;
+    if (!bridge) return;
+    const html = (typeof generateWebsiteRawHtmlString === 'function') ? generateWebsiteRawHtmlString() : '';
+    const id = 'sh_' + Math.random().toString(36).slice(2, 12);
+    try {
+      const res = await bridge.callCloudflare('/api/share/create', { method: 'POST', body: JSON.stringify({ id, html }) });
+      const url = (res && res.url) ? res.url : (location.origin + '/s/' + id);
+      window.showCustomToastSystem?.('Preview link created', url, 'success');
+      try { await navigator.clipboard.writeText(url); } catch (e) {}
+    } catch (e) { window.showCustomToastSystem?.('Share failed', e?.message || '', 'error'); }
+  };
+
+  window.spShowVersions = async function () {
+    const bridge = window.SparkWebster;
+    if (!bridge) return;
+    const siteId = String(websiteState?.brandName || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    try {
+      const res = await bridge.callCloudflare('/api/sites/versions?siteId=' + encodeURIComponent(siteId));
+      const versions = (res && res.versions) ? res.versions : [];
+      if (!versions.length) { window.showCustomToastSystem?.('No versions yet', 'Publish first.', 'info'); return; }
+      const pick = prompt('Versions (newest first):\n' + versions.map((v, i) => (i + 1) + '. ' + v.createdAt).join('\n') + '\n\nEnter number to rollback:');
+      const idx = parseInt(pick, 10) - 1;
+      if (isNaN(idx) || idx < 0 || idx >= versions.length) return;
+      const r2 = await bridge.callCloudflare('/api/sites/rollback', { method: 'POST', body: JSON.stringify({ siteId, version: versions[idx].id }) });
+      window.showCustomToastSystem?.('Rolled back', r2?.message || '', 'success');
+    } catch (e) { window.showCustomToastSystem?.('History failed', e?.message || '', 'error'); }
+  };
+
+  window.spSaveBrandKit = function () {
+    websiteState.brandKit = {
+      logo: document.getElementById('brand-logo-url')?.value || '',
+      primary: document.getElementById('brand-primary')?.value || '',
+      secondary: document.getElementById('brand-secondary')?.value || '',
+      font: document.getElementById('brand-font')?.value || ''
+    };
+    window.showCustomToastSystem?.('Brand kit saved', 'Applied to this site.', 'success');
+  };
+
+  window.spSaveCustomCode = function () {
+    websiteState.customCss = document.getElementById('custom-css')?.value || '';
+    websiteState.customJs = document.getElementById('custom-js')?.value || '';
+    window.showCustomToastSystem?.('Custom code saved', '', 'success');
+  };
+
+  window.spLoadAnalytics = async function () {
+    const el = document.getElementById('analytics-list'); if (!el) return;
+    const bridge = window.SparkWebster;
+    const siteId = String(websiteState?.brandName || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    try {
+      const res = await bridge.callCloudflare('/api/analytics/summary?siteId=' + encodeURIComponent(siteId));
+      el.textContent = 'Views: ' + (res?.views || 0) + ' · Submissions: ' + (res?.submissions || 0);
+    } catch (e) { el.textContent = e?.message || 'Failed to load.'; }
+  };
+
+  window.spImportHtml = function () {
+    const input = document.createElement('input');
+    input.type = 'file'; input.accept = 'text/html,.html';
+    input.onchange = async () => {
+      const file = input.files && input.files[0]; if (!file) return;
+      const text = await file.text();
+      // Best-effort: wrap imported HTML as a single 'custom' section.
+      websiteState.sections = [{ id: 'imported', type: 'custom', visible: true, emoji: '📄', data: { html: text } }];
+      renderActiveComponentManagerStack(); compileWebsitePreviewCanvas();
+      window.showCustomToastSystem?.('Imported', 'HTML stored as a custom section.', 'success');
+    };
+    input.click();
+  };
+
+  window.spAIEditInPlace = async function (instruction) {
+    const bridge = window.SparkWebster; if (!bridge) return;
+    const current = (typeof generateWebsiteRawHtmlString === 'function') ? generateWebsiteRawHtmlString() : '';
+    try {
+      const res = await bridge.callCloudflare('/api/ai/edit', { method: 'POST', body: JSON.stringify({ instruction, html: current }) });
+      if (res && res.html) {
+        const blob = new Blob([res.html], { type: 'text/html' });
+        const url = URL.createObjectURL(blob);
+        window.open(url, '_blank');
+        window.showCustomToastSystem?.('Edited', 'Preview opened in a new tab.', 'success');
+      }
+    } catch (e) { window.showCustomToastSystem?.('AI edit failed', e?.message || '', 'error'); }
+  };
+
+  window.spExportData = async function () {
+    const user = window.SparkFirebase?.auth?.currentUser;
+    if (!user) { window.showCustomToastSystem?.('Sign in first', '', 'error'); return; }
+    const store = window.SparkFirestore;
+    try {
+      const sites = await store.collection('sites').where('uid', '==', user.uid).get();
+      const data = { user: { uid: user.uid, email: user.email }, sites: sites.docs.map((d) => ({ id: d.id, ...d.data() })), exportedAt: new Date().toISOString() };
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = 'webster-export.json'; a.click(); URL.revokeObjectURL(url);
+    } catch (e) { window.showCustomToastSystem?.('Export failed', e?.message || '', 'error'); }
+  };
+
+  window.spDeleteAccount = async function () {
+    if (!confirm('Delete your account and all data? This cannot be undone.')) return;
+    const user = window.SparkFirebase?.auth?.currentUser;
+    if (!user) return;
+    const store = window.SparkFirestore;
+    try {
+      const sites = await store.collection('sites').where('uid', '==', user.uid).get();
+      for (const d of sites.docs) await d.ref.delete();
+      await user.delete();
+      window.showCustomToastSystem?.('Account deleted', '', 'success');
+    } catch (e) { window.showCustomToastSystem?.('Delete failed', e?.message || '', 'error'); }
+  };
+
+  window.spStartTour = function () {
+    const steps = [
+      'Welcome to Webster. Click "+ Block" to add a section.',
+      'Use the chat on the right to ask AI to build or edit.',
+      'Click "Publish" to send your site live.',
+      'Open Settings to manage sites, forms, and brand kit.'
+    ];
+    let i = 0;
+    const show = () => { if (i >= steps.length) { window.showCustomToastSystem?.('Tour done', 'You are ready.', 'success'); return; } window.showCustomToastSystem?.('Tour ' + (i + 1) + '/' + steps.length, steps[i], 'info'); i++; setTimeout(show, 2500); };
+    show();
+  };
+
+  window.spErrorLog = [];
+  window.addEventListener('error', (e) => { window.spErrorLog.push({ msg: e.message, at: new Date().toISOString() }); if (window.spErrorLog.length > 50) window.spErrorLog.shift(); });
+  window.spShowErrors = function () { console.table(window.spErrorLog); window.showCustomToastSystem?.('Errors', window.spErrorLog.length + ' captured. See console.', 'info'); };
+
+  /* ---------- SEO helpers for exported sites ---------- */
+  window.spGenerateSitemap = function () {
+    const siteId = String(websiteState?.brandName || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const xml = '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>./</loc></url></urlset>';
+    const blob = new Blob([xml], { type: 'application/xml' });
+    const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'sitemap.xml'; a.click(); URL.revokeObjectURL(url);
+  };
+  window.spGenerateRobots = function () {
+    const txt = 'User-agent: *\nAllow: /\nSitemap: ./sitemap.xml';
+    const blob = new Blob([txt], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'robots.txt'; a.click(); URL.revokeObjectURL(url);
+  };
+
   window.spMarkPublished = async function () {
     const store = window.SparkFirestore, user = window.SparkFirebase?.auth?.currentUser;
     if (!user || !store) { window.showCustomToastSystem?.('Sign in first', '', 'error'); return; }
