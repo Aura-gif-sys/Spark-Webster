@@ -508,3 +508,5 @@ export default {
     return json({error: "Not found"}, 404, cors);
   }
 };
+
+export function __resetFirebaseKeysForTests() { cachedKeys = null; cachedAt = 0; }
