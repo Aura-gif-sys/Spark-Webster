@@ -1621,7 +1621,10 @@
                                 <button onclick="window.spSaveSiteToCloud()" class="sp-btn sp-btn-ghost !h-8" title="Save this build to your cloud account">Save to Cloud</button>
                                 <button onclick="window.spAddContactSection()" class="sp-btn sp-btn-ghost !h-8" title="Add a contact form block">+ Contact</button>
                                 <button onclick="window.spImportHtml()" class="sp-btn sp-btn-ghost !h-8" title="Import an HTML file">Import</button>
+                                <button onclick="window.spImportFromUrl()" class="sp-btn sp-btn-ghost !h-8" title="Import a site from a URL">ImportURL</button>
                                 <button onclick="window.spSetHeroEffect()" class="sp-btn sp-btn-ghost !h-8" title="Set a motion effect on the hero (fluted, dither, trail, none)">FX</button>
+                                <button onclick="window.spGenerateAIImage()" class="sp-btn sp-btn-ghost !h-8" title="Generate an image with AI and store it in R2">AIImg</button>
+                                <button onclick="window.spGenerateAltText()" class="sp-btn sp-btn-ghost !h-8" title="Generate alt text for an image">AltTxt</button>
                                 <button onclick="window.spSaveSectionTemplatePrompt()" class="sp-btn sp-btn-ghost !h-8" title="Save current section as a reusable template">SaveTpl</button>
                                 <button onclick="window.spInsertSectionTemplatePrompt()" class="sp-btn sp-btn-ghost !h-8" title="Insert a saved section template">InsTpl</button>
                                 <button onclick="window.spToggleDarkMode()" class="sp-btn sp-btn-ghost !h-8" title="Toggle dark mode for the published site">Dark</button>
@@ -2225,15 +2228,31 @@ function compileWebsitePreviewCanvas() {
     const target = document.getElementById("website-canvas-render-target");
     if (!target) return;
 
-    // Render the exact exported HTML in an iframe. The preview then shows the same
-    // styles, reveal animations, and smooth scroll as the downloaded file.
+    // Inline-edit support: inject a small script into the preview that makes
+    // data-field elements contenteditable and reports changes to the parent.
+    const inlineScript = '<script>(function(){document.querySelectorAll("[data-field]").forEach(function(el){el.setAttribute("contenteditable","true");el.style.outline="1px dashed rgba(99,102,241,.4)";el.addEventListener("blur",function(){var sec=el.closest("section");var sid=sec?sec.id:"";var field=el.getAttribute("data-field");window.parent.postMessage({type:"webster-inline-edit",sectionId:sid,field:field,text:el.innerText},"*");});});})();<\/script>';
+    const htmlWithInline = rawHtml.replace("</body>", inlineScript + "</body>");
+
     target.innerHTML = "";
     const frame = document.createElement("iframe");
     frame.title = "Website preview";
     frame.setAttribute("sandbox", "allow-same-origin allow-scripts");
     frame.style.cssText = "width:100%;height:100%;border:0;display:block;background:#fff;min-height:420px";
-    frame.srcdoc = rawHtml;
+    frame.srcdoc = htmlWithInline;
     target.appendChild(frame);
+
+    // Listen for inline edits once.
+    if (!window.__websterInlineEditBound) {
+      window.__websterInlineEditBound = true;
+      window.addEventListener("message", function(e){
+        const d = e.data; if (!d || d.type !== "webster-inline-edit") return;
+        const sec = (websiteState.sections||[]).find(s=>s.id===d.sectionId);
+        if (sec && sec.data && Object.prototype.hasOwnProperty.call(sec.data, d.field)) {
+          sec.data[d.field] = d.text;
+          window.showCustomToastSystem?.("Inline edit", "Saved.", "success");
+        }
+      });
+    }
 
     const statusEl = document.getElementById("workspace-status");
     if (statusEl) statusEl.innerText = "Preview is up to date.";
@@ -2814,7 +2833,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const heroImg = d.image ? '<div class="hero-img" data-reveal><img src="' + sparkEsc(d.image) + '" alt=""></div>' : '';
         const fxCvs = fx !== 'none' ? '<canvas class="hero-fx" data-fx="' + sparkEsc(fx) + '" style="position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none"></canvas>' : '';
         parts.push('<header class="hero" id="top" style="position:relative;overflow:hidden">' + fxCvs + heroImg + '<div style="position:relative;z-index:1"><div class="eyebrow" data-reveal>✦ ' + sparkEsc(state.brandName) + '</div>'
-          + '<h1 data-reveal>' + sparkEsc(d.headline) + '</h1><p data-reveal>' + sparkEsc(d.subheadline) + '</p>'
+          + '<h1 data-reveal data-field="headline">' + sparkEsc(d.headline) + '</h1><p data-reveal data-field="subheadline">' + sparkEsc(d.subheadline) + '</p>'
           + '<div class="actions" data-reveal><a class="btn" href="#top">' + sparkEsc(d.ctaText) + '</a><a class="btn btn-ghost" href="#top">Learn more</a></div></div></header>');
       }
 
@@ -2822,14 +2841,14 @@ document.addEventListener('DOMContentLoaded', function () {
         const cards = (d.items || []).map((it, i) => '<article class="card" data-reveal><div class="num">' + String(i + 1).padStart(2, '0') + '</div>'
           + '<h3>' + sparkEsc(it.title) + '</h3><p>' + sparkEsc(it.desc) + '</p></article>').join('');
         parts.push('<section class="section" id="features"><div class="wrap"><div class="kicker" data-reveal>Highlights</div>'
-          + '<h2 class="section-title" data-reveal>' + sparkEsc(d.title) + '</h2><div class="cards">' + cards + '</div></div></section>');
+          + '<h2 class="section-title" data-reveal data-field="title">' + sparkEsc(d.title) + '</h2><div class="cards">' + cards + '</div></div></section>');
       }
 
       if (s.type === 'pricing') {
         const cards = (d.items || []).map((it) => '<article class="card" data-reveal><div class="plan-name">' + sparkEsc(it.name) + '</div>'
           + '<div class="price">' + sparkEsc(it.price) + '</div><p>' + sparkEsc(it.desc) + '</p><button class="btn">Choose plan</button></article>').join('');
         parts.push('<section class="section" id="pricing"><div class="wrap"><div class="kicker" data-reveal>Plans</div>'
-          + '<h2 class="section-title" data-reveal>' + sparkEsc(d.title) + '</h2><div class="cards">' + cards + '</div></div></section>');
+          + '<h2 class="section-title" data-reveal data-field="title">' + sparkEsc(d.title) + '</h2><div class="cards">' + cards + '</div></div></section>');
       }
 
       if (s.type === 'products') {
@@ -2838,7 +2857,7 @@ document.addEventListener('DOMContentLoaded', function () {
           + '<h3>' + sparkEsc(it.name) + '</h3><p>' + sparkEsc(it.desc) + '</p></article>';
         }).join('');
         parts.push('<section class="section" id="products"><div class="wrap"><div class="kicker" data-reveal>Collection</div>'
-          + '<h2 class="section-title" data-reveal>' + sparkEsc(d.title) + '</h2><div class="cards">' + cards + '</div></div></section>');
+          + '<h2 class="section-title" data-reveal data-field="title">' + sparkEsc(d.title) + '</h2><div class="cards">' + cards + '</div></div></section>');
       }
 
       if (s.type === 'footer') {
@@ -3463,7 +3482,7 @@ a{color:inherit}
         const d = contactSec.data || {};
         const esc = (v) => window.sparkEsc ? window.sparkEsc(v) : v;
         const block = '<section class="section" id="contact"><div class="wrap"><div class="kicker" data-reveal>Contact</div>'
-          + '<h2 class="section-title" data-reveal>' + esc(d.title || 'Get in touch') + '</h2>'
+          + '<h2 class="section-title" data-reveal data-field="title">' + esc(d.title || 'Get in touch') + '</h2>'
           + '<form onsubmit="event.preventDefault();fetch(\'' + (window.SparkWebster?.cloudflare?.workerUrl || '') + '/api/forms/submit\',{method:\'POST\',headers:{\'Content-Type\':\'application/json\'},body:JSON.stringify({siteId:' + JSON.stringify(String(websiteState.brandName||'site').toLowerCase().replace(/[^a-z0-9]+/g,'-')) + ',name:this.name.value,email:this.email.value,message:this.message.value})}).then(()=>{try{navigator.sendBeacon(\'/api/analytics\',JSON.stringify({siteId:' + JSON.stringify(String(websiteState.brandName||'site').toLowerCase().replace(/[^a-z0-9]+/g,'-')) + ',event:\'submit\'}));}catch(e){};alert(\'Sent!\');}).catch(()=>alert(\'Failed\'));" style="max-width:520px;display:grid;gap:12px">'
           + '<input name="name" placeholder="Name" required style="padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)">'
           + '<input name="email" type="email" placeholder="Email" required style="padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)">'
@@ -3752,6 +3771,59 @@ a{color:inherit}
     document.getElementById('ob-ok').onclick = () => { localStorage.setItem('webster-onboarded','1'); m.remove(); };
   };
   setTimeout(window.spShowOnboarding, 800);
+
+  window.spGenerateAIImage = async function () {
+    const prompt = window.prompt('Describe the image to generate:', 'A modern hero background with soft gradients');
+    if (!prompt) return;
+    const bridge = window.SparkWebster; if (!bridge) return;
+    const token = bridge?.auth?.idToken; if (!token) { window.showCustomToastSystem?.('Sign in', 'Sign in to generate images.', 'error'); return; }
+    window.showCustomToastSystem?.('AI image', 'Generating...', 'info');
+    try {
+      const workerUrl = (bridge.cloudflare?.workerUrl || '').replace(/\/$/, '');
+      const res = await fetch(workerUrl + '/api/ai/image', { method: 'POST', headers: {'Content-Type':'application/json','Authorization':'Bearer '+token}, body: JSON.stringify({prompt, siteId: websiteState?.siteId || 'site'}) });
+      const j = await res.json().catch(()=>({}));
+      if (!res.ok || !j.url) throw new Error(j.error || 'Failed');
+      const url = workerUrl + j.url;
+      const target = window.prompt('Paste this URL into an image field:\n' + url, url);
+      window.showCustomToastSystem?.('AI image', 'Generated and stored in R2.', 'success');
+    } catch (e) { window.showCustomToastSystem?.('AI image', e?.message || 'Failed', 'error'); }
+  };
+  window.spGenerateAltText = async function () {
+    const input = document.createElement('input'); input.type='file'; input.accept='image/*';
+    input.onchange = async () => {
+      const file = input.files && input.files[0]; if (!file) return;
+      const dataUrl = await spFileToDataUrl(file);
+      const bridge = window.SparkWebster; if (!bridge) return;
+      const token = bridge?.auth?.idToken; if (!token) { window.showCustomToastSystem?.('Sign in', 'Sign in required.', 'error'); return; }
+      window.showCustomToastSystem?.('Alt text', 'Generating...', 'info');
+      try {
+        const workerUrl = (bridge.cloudflare?.workerUrl || '').replace(/\/$/, '');
+        const res = await fetch(workerUrl + '/api/ai/alttext', { method: 'POST', headers: {'Content-Type':'application/json','Authorization':'Bearer '+token}, body: JSON.stringify({data: dataUrl}) });
+        const j = await res.json().catch(()=>({}));
+        if (!res.ok || !j.text) throw new Error(j.error || 'Failed');
+        window.prompt('Generated alt text (copy):', j.text);
+        window.showCustomToastSystem?.('Alt text', 'Done.', 'success');
+      } catch (e) { window.showCustomToastSystem?.('Alt text', e?.message || 'Failed', 'error'); }
+    };
+    input.click();
+  };
+
+  window.spImportFromUrl = async function () {
+    const url = window.prompt('Enter the URL to import:', 'https://example.com');
+    if (!url) return;
+    const bridge = window.SparkWebster; if (!bridge) return;
+    const token = bridge?.auth?.idToken;
+    window.showCustomToastSystem?.('Import', 'Fetching...', 'info');
+    try {
+      const workerUrl = (bridge.cloudflare?.workerUrl || '').replace(/\/$/, '');
+      const res = await fetch(workerUrl + '/api/import/url', { method: 'POST', headers: {'Content-Type':'application/json', ...(token ? {'Authorization':'Bearer '+token} : {})}, body: JSON.stringify({url}) });
+      const j = await res.json().catch(()=>({}));
+      if (!res.ok || !j.html) throw new Error(j.error || 'Failed');
+      websiteState.sections = [{ id: 'imported', type: 'custom', visible: true, emoji: '📄', data: { html: j.html } }];
+      renderActiveComponentManagerStack(); compileWebsitePreviewCanvas();
+      window.showCustomToastSystem?.('Imported', 'Site imported as a custom section.', 'success');
+    } catch (e) { window.showCustomToastSystem?.('Import', e?.message || 'Failed', 'error'); }
+  };
 
   window.spExportData = async function () {
     const user = window.SparkFirebase?.auth?.currentUser;

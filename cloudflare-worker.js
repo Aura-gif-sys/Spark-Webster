@@ -296,6 +296,103 @@ export default {
     const verifiedUid = token ? await verifyFirebaseToken(token, env) : false;
     if (!verifiedUid) return json({error: "Unauthorized"}, 401, cors);
 
+    if (url.pathname === "/api/ai/image" && request.method === "POST") {
+      const aiKey = env && env.AI_API_KEY;
+      if (!aiKey) return json({error: "AI not configured"}, 503, cors);
+      if (!env || !env.IMAGES) return json({error: "Image storage not configured"}, 503, cors);
+      let body = {}; try { body = await request.json(); } catch {}
+      const prompt = String(body.prompt || "").slice(0, 500);
+      if (!prompt) return json({error: "prompt is required"}, 400, cors);
+      const model = (env && env.AI_IMAGE_MODEL) || "imagen-3.0-generate-002";
+      let bytes = null, contentType = "image/png";
+      try {
+        const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":predict?key=" + encodeURIComponent(aiKey), {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({instances: [{prompt}], parameters: {sampleCount: 1}})
+        });
+        const data = await res.json().catch(() => ({}));
+        const pred = data && Array.isArray(data.predictions) ? data.predictions[0] : null;
+        if (pred && pred.bytesBase64Encoded) {
+          const bin = atob(pred.bytesBase64Encoded);
+          const arr = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+          bytes = arr;
+          contentType = pred.mimeType || "image/png";
+        }
+      } catch {}
+      // Fallback: Gemini native generateContent with image modality.
+      if (!bytes) {
+        try {
+          const m = (env && env.AI_IMAGE_MODEL) || "gemini-2.0-flash-exp";
+          const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(m) + ":generateContent?key=" + encodeURIComponent(aiKey), {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({contents: [{parts: [{text: prompt}]}], generationConfig: {responseModalities: ["IMAGE", "TEXT"]}})
+          });
+          const data = await res.json().catch(() => ({}));
+          const cand = data && data.candidates && data.candidates[0];
+          const part = cand && cand.content && cand.content.parts && cand.content.parts.find((p) => p.inlineData);
+          if (part && part.inlineData && part.inlineData.data) {
+            const bin = atob(part.inlineData.data);
+            const arr = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+            bytes = arr;
+            contentType = part.inlineData.mimeType || "image/png";
+          }
+        } catch {}
+      }
+      if (!bytes) return json({error: "Image generation failed. Check AI_IMAGE_MODEL and provider support."}, 502, cors);
+      const siteId = String(body.siteId || "site").slice(0, 60).replace(/[^a-z0-9_-]/gi, "");
+      const key = "img/" + (siteId || "site") + "/" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
+      try { await env.IMAGES.put(key, bytes, {httpMetadata: {contentType}}); } catch (e) { return json({error: "Storage failed"}, 500, cors); }
+      return json({ok: true, key, url: "/api/images/" + key}, 200, cors);
+    }
+
+    if (url.pathname === "/api/ai/alttext" && request.method === "POST") {
+      const aiKey = env && env.AI_API_KEY;
+      if (!aiKey) return json({error: "AI not configured"}, 503, cors);
+      let body = {}; try { body = await request.json(); } catch {}
+      const data = String(body.data || body.image || "");
+      if (!data) return json({error: "image data is required"}, 400, cors);
+      let b64 = data, mime = "image/png";
+      if (data.startsWith("data:")) {
+        const m = data.match(/^data:([^;]+);base64,(.+)$/);
+        if (!m) return json({error: "Invalid data URL"}, 400, cors);
+        mime = m[1]; b64 = m[2];
+      }
+      const model = (env && env.AI_MODEL) || "gemini-2.0-flash";
+      try {
+        const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(aiKey), {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({
+            contents: [{parts: [{text: "Write a concise, descriptive alt text for this image. Return only the alt text, no quotes."}, {inlineData: {mimeType: mime, data: b64}}]}]
+          })
+        });
+        const j = await res.json().catch(() => ({}));
+        const text = j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts && j.candidates[0].content.parts.map((p)=>p.text||"").join("").trim();
+        if (text) return json({ok: true, text}, 200, cors);
+        return json({error: "No alt text returned"}, 502, cors);
+      } catch (e) {
+        return json({error: "Alt text failed: " + (e && e.message)}, 502, cors);
+      }
+    }
+
+    if (url.pathname === "/api/import/url" && request.method === "POST") {
+      let body = {}; try { body = await request.json(); } catch {}
+      const target = String(body.url || "").trim();
+      if (!/^https?:\/\//i.test(target)) return json({error: "A valid http(s) URL is required"}, 400, cors);
+      try {
+        const r = await fetch(target, { headers: {"User-Agent": "Webster-Importer/1.0"} });
+        const html = await r.text();
+        if (!html) return json({error: "Empty response"}, 502, cors);
+        return json({ok: true, html: html.slice(0, 200000), status: r.status}, 200, cors);
+      } catch (e) {
+        return json({error: "Fetch failed: " + (e && e.message)}, 502, cors);
+      }
+    }
+
     if (url.pathname === "/api/ai/edit" && request.method === "POST") {
       const aiKey = env && env.AI_API_KEY;
       if (!aiKey || !env.AI_BASE_URL || !env.AI_MODEL) return json({error: "AI not configured"}, 503, cors);
