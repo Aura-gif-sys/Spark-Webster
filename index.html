@@ -3122,6 +3122,7 @@ a{color:inherit}
   function spSnapshot() {
     try { spUndoStack.push(JSON.stringify(websiteState)); if (spUndoStack.length > 20) spUndoStack.shift(); spRedoStack.length = 0; } catch (e) {}
   }
+  window.spSnapshot = spSnapshot;
   // snapshot before mutations: wrap triggerAiGeneration and saveActiveSectionEdit
   const _origTrigger = window.triggerAiGeneration;
   if (typeof _origTrigger === 'function') {
