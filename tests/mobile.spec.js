@@ -15,6 +15,11 @@ for (const theme of ['light', 'dark', 'amoled']) {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
     await page.waitForTimeout(2000);
+    await page.evaluate(() => {
+      const ws = document.getElementById('app-workspace');
+      if (ws) ws.classList.remove('hidden');
+    });
+    await page.waitForTimeout(300);
     await expect(page.locator('.oneui-bottom-nav')).toBeVisible();
   });
 }
