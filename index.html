@@ -4741,7 +4741,17 @@ document.addEventListener('DOMContentLoaded', function () {
   <button id="pwa-update-dismiss" class="px-2 py-1.5 text-zinc-400 hover:text-white">Later</button>
 </div>
 <script>
-  if ('serviceWorker' in navigator) {
+  (function () {
+    if (!('serviceWorker' in navigator)) return;
+    const banner = document.getElementById('pwa-update-banner');
+    const updateBtn = document.getElementById('pwa-update-btn');
+    const dismissBtn = document.getElementById('pwa-update-dismiss');
+    dismissBtn.addEventListener('click', () => banner.classList.add('hidden'));
+    updateBtn.addEventListener('click', () => {
+      navigator.serviceWorker.getRegistration().then((reg) => {
+        if (reg && reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+      });
+    });
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('/sw.js').then((reg) => {
         reg.addEventListener('updatefound', () => {
@@ -4749,24 +4759,14 @@ document.addEventListener('DOMContentLoaded', function () {
           if (!nw) return;
           nw.addEventListener('statechange', () => {
             if (nw.state === 'installed' && navigator.serviceWorker.controller) {
-              document.getElementById('pwa-update-banner').classList.remove('hidden');
+              banner.classList.remove('hidden');
             }
           });
         });
       }).catch(() => {});
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        window.location.reload();
-      });
+      navigator.serviceWorker.addEventListener('controllerchange', () => window.location.reload());
     });
-    document.getElementById('pwa-update-btn').addEventListener('click', () => {
-      navigator.serviceWorker.getRegistration().then((reg) => {
-        if (reg && reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
-      });
-    });
-    document.getElementById('pwa-update-dismiss').addEventListener('click', () => {
-      document.getElementById('pwa-update-banner').classList.add('hidden');
-    });
-  }
+  })();
 </script>
 
 </body>

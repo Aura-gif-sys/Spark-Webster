@@ -1,45 +1,35 @@
 /* Webster service worker */
-const CACHE_NAME = 'webster-shell-v1';
-const SHELL = ['/', '/index.html', '/manifest.json', '/icon.svg'];
+const CACHE = 'webster-shell-v1';
+const SHELL = ['/index.html'];
 
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL)).catch(() => {})
-  );
-  // Do not skipWaiting here; wait for user to click "Update".
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).catch(() => {}));
 });
 
-self.addEventListener('activate', (event) => {
-  event.waitUntil(
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
     )
   );
   self.clients.claim();
 });
 
-self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'SKIP_WAITING') {
-    self.skipWaiting();
-  }
+self.addEventListener('message', (e) => {
+  if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
-self.addEventListener('fetch', (event) => {
-  const req = event.request;
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
   const url = new URL(req.url);
 
-  // Never cache API calls or cross-origin dynamic requests.
-  if (url.pathname.startsWith('/api/') || req.method !== 'GET') {
-    return;
-  }
+  if (req.method !== 'GET' || url.pathname.startsWith('/api/')) return;
 
-  // Network-first for navigation (so updates arrive), fallback to cache.
   if (req.mode === 'navigate') {
-    event.respondWith(
+    e.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
+          caches.open(CACHE).then((c) => c.put(req, res.clone())).catch(() => {});
           return res;
         })
         .catch(() => caches.match('/index.html'))
@@ -47,18 +37,16 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cache-first for same-origin static assets.
   if (url.origin === self.location.origin) {
-    event.respondWith(
+    e.respondWith(
       caches.match(req).then((cached) => {
         if (cached) return cached;
         return fetch(req).then((res) => {
           if (res && res.status === 200) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
+            caches.open(CACHE).then((c) => c.put(req, res.clone())).catch(() => {});
           }
           return res;
-        }).catch(() => cached);
+        });
       })
     );
   }
