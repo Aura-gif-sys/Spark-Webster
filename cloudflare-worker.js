@@ -963,6 +963,18 @@ export default {
           const status = upstream.status >= 400 && upstream.status < 500 ? upstream.status : 502;
           return json({error: msg}, status, cors);
         }
+        const ct = (upstream.headers.get("Content-Type") || "").toLowerCase();
+        // Graceful fallback: if the provider did not stream (no SSE), read the full reply.
+        if (!ct.includes("text/event-stream")) {
+          const raw = await upstream.text();
+          let data = null; try { data = JSON.parse(raw); } catch { data = null; }
+          const choice = data && data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : (data ? (data.output_text ?? "") : "");
+          const text = Array.isArray(choice)
+            ? choice.map((p) => (typeof p === "string" ? p : (p && p.text) || "")).join("")
+            : String(choice || "");
+          if (!text.trim()) return json({error: "The AI service returned an empty reply."}, 502, cors);
+          return json({text, model: (data && data.model) || model}, 200, cors);
+        }
         return new Response(upstream.body, {status: 200, headers: {...cors, "Content-Type": "text/event-stream", "Cache-Control": "no-cache", "Connection": "keep-alive"}});
       }
 

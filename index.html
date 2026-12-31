@@ -2478,6 +2478,23 @@ window.SparkWebster = {
       const data = await response.json().catch(() => ({}));
       throw new Error(data.error || `Cloudflare request failed (${response.status})`);
     }
+    const ct = (response.headers.get('Content-Type') || '').toLowerCase();
+    // Graceful fallback: server returned a full reply instead of a stream.
+    if (!ct.includes('text/event-stream')) {
+      const data = await response.json().catch(() => ({}));
+      const text = String(data?.text || data?.output_text || '').trim();
+      if (!text) throw new Error(data?.error || 'The AI service returned an empty reply.');
+      if (typeof onChunk === 'function') onChunk(text);
+      return text;
+    }
+    if (!response.body || typeof response.body.getReader !== 'function') {
+      // Fallback when streaming is unsupported by the browser.
+      const data = await response.json().catch(() => ({}));
+      const text = String(data?.text || '').trim();
+      if (!text) throw new Error(data?.error || 'The AI service returned an empty reply.');
+      if (typeof onChunk === 'function') onChunk(text);
+      return text;
+    }
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
@@ -3153,13 +3170,19 @@ a{color:inherit}
       log('Sending your idea to the AI model...');
       progress(20);
       const userPrompt = 'Idea: ' + promptVal + '\nTheme: ' + chosenTheme + '\nAccent: ' + chosenColor + '\n' + spSiteSchema;
-      const data = await bridge.aiChat([
+      let streamed = '';
+      const streamedText = await bridge.aiChatStream([
         { role: 'system', content: spSiteSystem },
         { role: 'user', content: userPrompt }
-      ], { temperature: 0.8, max_tokens: 1800 });
+      ], { temperature: 0.8, max_tokens: 1800 }, (acc) => {
+        streamed = acc;
+        // Show progress as the reply grows.
+        const pct = Math.min(65, 20 + Math.round((acc.length / 4000) * 45));
+        progress(pct);
+      });
       log('Reply received. Reading the site content...');
       progress(70);
-      const spec = spParseAiSpec(data?.text);
+      const spec = spParseAiSpec(streamedText || streamed);
       if (!spec || typeof spec !== 'object' || Array.isArray(spec)) throw new Error('The AI reply was not a site object.');
       spApplyAiSpec(spec, chosenTheme, chosenColor);
       log('Writing the blocks: navigation, hero, features, pricing, products, footer.');
