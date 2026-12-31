@@ -547,6 +547,28 @@ export default {
     if (!verifiedUid) return json({error: "Unauthorized"}, 401, cors);
     const verifiedEmail = emailFromToken(token);
 
+    // Per-user AI provider settings. Stored in KV, not in client storage.
+    if (url.pathname === "/api/user/ai-provider" && request.method === "GET") {
+      if (!env || !env.SUBMISSIONS) return json({provider: null}, 200, cors);
+      const raw = await env.SUBMISSIONS.get("ai:provider:" + verifiedUid);
+      let provider = null;
+      try { provider = raw ? JSON.parse(raw) : null; } catch {}
+      return json({provider}, 200, cors);
+    }
+    if (url.pathname === "/api/user/ai-provider" && request.method === "POST") {
+      if (!env || !env.SUBMISSIONS) return json({error: "storage unavailable"}, 503, cors);
+      let body = {}; try { body = await request.json(); } catch {}
+      const u = userAiProvider(body);
+      if (!u.apiKey) return json({error: "apiKey is required"}, 400, cors);
+      const provider = { apiKey: u.apiKey, baseUrl: u.baseUrl, model: u.model, imageModel: u.imageModel, updatedAt: new Date().toISOString() };
+      await env.SUBMISSIONS.put("ai:provider:" + verifiedUid, JSON.stringify(provider));
+      return json({ok: true, provider}, 200, cors);
+    }
+    if (url.pathname === "/api/user/ai-provider" && request.method === "DELETE") {
+      if (env && env.SUBMISSIONS) await env.SUBMISSIONS.delete("ai:provider:" + verifiedUid);
+      return json({ok: true}, 200, cors);
+    }
+
     // Site-scoped records: the signed-in user must own the record.
     // The first user to touch an unowned record claims it.
     if (url.pathname === "/api/analytics/summary" && request.method === "GET") {
@@ -636,7 +658,9 @@ export default {
     if (url.pathname === "/api/ai/image" && request.method === "POST") {
       let body = {}; try { body = await request.json(); } catch {}
       const u = userAiProvider(body);
-      const aiKey = u.apiKey || (env && env.AI_API_KEY);
+      let stored = null;
+      if (env && env.SUBMISSIONS) { try { const raw = await env.SUBMISSIONS.get("ai:provider:" + verifiedUid); stored = raw ? JSON.parse(raw) : null; } catch {} }
+      const aiKey = u.apiKey || (stored && stored.apiKey) || (env && env.AI_API_KEY);
       const hasCfAi = !!(env && env.AI && typeof env.AI.run === "function");
       if (!aiKey && !hasCfAi) return json({error: "AI not configured"}, 503, cors);
       if (!env || !env.IMAGES) return json({error: "Image storage not configured"}, 503, cors);
@@ -644,7 +668,7 @@ export default {
       if (!prompt) return json({error: "prompt is required"}, 400, cors);
       const siteId = String(body.siteId || "site").slice(0, 60).replace(/[^a-z0-9_-]/gi, "") || "site";
       if (!(await checkSiteAccess(env, siteId, verifiedUid, "write", verifiedEmail))) return forbidden(cors);
-      const model = u.imageModel || u.model || (env && env.AI_IMAGE_MODEL) || "gemini-2.5-flash-image";
+      const model = u.imageModel || u.model || (stored && (stored.imageModel || stored.model)) || (env && env.AI_IMAGE_MODEL) || "gemini-2.5-flash-image";
       let bytes = null, contentType = "image/png";
 
       // Primary: Cloudflare Workers AI (works without external billing).
@@ -705,6 +729,33 @@ export default {
             }
           } catch {}
         }
+        // OpenAI-compatible image generation.
+        if (!bytes) {
+          try {
+            const base = u.baseUrl || (stored && stored.baseUrl) || (env && env.AI_BASE_URL) || "";
+            let imgUrl = base;
+            if (imgUrl.includes("/chat/completions")) imgUrl = imgUrl.replace("/chat/completions", "/images/generations");
+            else if (!/\/images\/generations$/.test(imgUrl)) {
+              try { imgUrl = new URL(base).origin + "/v1/images/generations"; } catch {}
+            }
+            if (imgUrl) {
+              const res = await fetch(imgUrl, {
+                method: "POST",
+                headers: {"Authorization": "Bearer " + aiKey, "Content-Type": "application/json"},
+                body: JSON.stringify({model: model, prompt: prompt, n: 1, size: "1024x1024", response_format: "b64_json"})
+              });
+              const data = await res.json().catch(() => ({}));
+              const b64 = data && Array.isArray(data.data) && data.data[0] ? data.data[0].b64_json : null;
+              if (b64) {
+                const bin = atob(b64);
+                const arr = new Uint8Array(bin.length);
+                for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+                bytes = arr;
+                contentType = "image/png";
+              }
+            }
+          } catch {}
+        }
       }
 
       if (!bytes) return json({error: "Image generation failed. Check AI_IMAGE_MODEL and provider support."}, 502, cors);
@@ -716,7 +767,9 @@ export default {
     if (url.pathname === "/api/ai/alttext" && request.method === "POST") {
       let body = {}; try { body = await request.json(); } catch {}
       const u = userAiProvider(body);
-      const aiKey = u.apiKey || (env && env.AI_API_KEY);
+      let stored = null;
+      if (env && env.SUBMISSIONS) { try { const raw = await env.SUBMISSIONS.get("ai:provider:" + verifiedUid); stored = raw ? JSON.parse(raw) : null; } catch {} }
+      const aiKey = u.apiKey || (stored && stored.apiKey) || (env && env.AI_API_KEY);
       if (!aiKey) return json({error: "AI not configured"}, 503, cors);
       const data = String(body.data || body.image || "");
       if (!data) return json({error: "image data is required"}, 400, cors);
@@ -726,7 +779,7 @@ export default {
         if (!m) return json({error: "Invalid data URL"}, 400, cors);
         mime = m[1]; b64 = m[2];
       }
-      const model = u.model || (env && env.AI_MODEL) || "gemini-2.0-flash";
+      const model = u.model || (stored && stored.model) || (env && env.AI_MODEL) || "gemini-2.0-flash";
       try {
         const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(aiKey), {
           method: "POST",
@@ -833,9 +886,11 @@ export default {
     if (url.pathname === "/api/ai/edit" && request.method === "POST") {
       let body = {}; try { body = await request.json(); } catch {}
       const u = userAiProvider(body);
-      const aiKey = u.apiKey || (env && env.AI_API_KEY);
-      const baseUrl = u.baseUrl || (env && env.AI_BASE_URL) || "";
-      const model = u.model || (env && env.AI_MODEL) || "";
+      let stored = null;
+      if (env && env.SUBMISSIONS) { try { const raw = await env.SUBMISSIONS.get("ai:provider:" + verifiedUid); stored = raw ? JSON.parse(raw) : null; } catch {} }
+      const aiKey = u.apiKey || (stored && stored.apiKey) || (env && env.AI_API_KEY);
+      const baseUrl = u.baseUrl || (stored && stored.baseUrl) || (env && env.AI_BASE_URL) || "";
+      const model = u.model || (stored && stored.model) || (env && env.AI_MODEL) || "";
       if (!aiKey || !baseUrl || !model) return json({error: "AI not configured"}, 503, cors);
       const instruction = String(body.instruction || "").slice(0, 1000);
       const html = typeof body.html === "string" ? body.html.slice(0, 60000) : "";
@@ -942,9 +997,11 @@ export default {
       let body;
       try { body = await request.json(); } catch { return json({error: "Invalid JSON body"}, 400, cors); }
       const u = userAiProvider(body);
-      const key = u.apiKey || (env.AI_API_KEY || "");
-      const endpoint = u.baseUrl || (env.AI_BASE_URL || "");
-      const model = u.model || (env.AI_MODEL || "");
+      let stored = null;
+      if (env && env.SUBMISSIONS) { try { const raw = await env.SUBMISSIONS.get("ai:provider:" + verifiedUid); stored = raw ? JSON.parse(raw) : null; } catch {} }
+      const key = u.apiKey || (stored && stored.apiKey) || (env.AI_API_KEY || "");
+      const endpoint = u.baseUrl || (stored && stored.baseUrl) || (env.AI_BASE_URL || "");
+      const model = u.model || (stored && stored.model) || (env.AI_MODEL || "");
       if (!key || !endpoint || !model) {
         return json({error: "AI is not set up on the Worker. Add AI_API_KEY, AI_BASE_URL and AI_MODEL as Worker variables."}, 503, cors);
       }

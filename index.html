@@ -1229,11 +1229,19 @@ footer { background:rgba(10,10,10,.92)!important; border-color:#1a1a1a!important
                     if (data.workerUrl) {
                         window.SparkWebster?.setWorkerUrl(data.workerUrl, false);
                     }
-                    if (data.aiProvider) {
-                        try { localStorage.setItem('webster-ai-provider', JSON.stringify(data.aiProvider)); } catch (e) {}
-                        window.spApplyAiProviderToInputs?.(data.aiProvider);
-                    } else {
-                        window.spApplyAiProviderToInputs?.(window.spGetAiProvider?.());
+                    const bridge = window.SparkWebster;
+                    if (bridge && bridge.callCloudflare) {
+                      try {
+                        const r = await bridge.callCloudflare('/api/user/ai-provider', { method: 'GET' });
+                        if (r && r.provider) {
+                          window.__aiProviderCache = r.provider;
+                          window.spApplyAiProviderToInputs?.(r.provider);
+                        } else {
+                          window.spApplyAiProviderToInputs?.({});
+                        }
+                      } catch (e) {
+                        window.spApplyAiProviderToInputs?.({});
+                      }
                     }
                     if (data.preferences && data.preferences.theme) {
                         workspaceThemeSelect.value = data.preferences.theme;
@@ -4409,12 +4417,8 @@ a{color:inherit}
     input.click();
   };
 
-  window.spGetAiProvider = function () {
-    try {
-      const raw = localStorage.getItem('webster-ai-provider');
-      return raw ? JSON.parse(raw) : {};
-    } catch (e) { return {}; }
-  };
+  window.__aiProviderCache = window.__aiProviderCache || {};
+  window.spGetAiProvider = function () { return window.__aiProviderCache || {}; };
 
   window.spSaveAiProvider = async function () {
     const provider = {
@@ -4423,29 +4427,29 @@ a{color:inherit}
       model: (document.getElementById('user-ai-model')?.value || '').trim(),
       imageModel: (document.getElementById('user-ai-image-model')?.value || '').trim()
     };
-    try { localStorage.setItem('webster-ai-provider', JSON.stringify(provider)); } catch (e) {}
-    const status = document.getElementById('user-ai-status');
-    if (status) status.textContent = provider.apiKey ? 'Custom provider saved locally.' : 'No custom provider saved.';
-    const user = window.SparkFirebase?.auth?.currentUser;
-    if (user && window.SparkFirestore) {
-      try {
-        await window.SparkFirestore.updateDoc(window.SparkFirestore.doc(window.SparkFirestore.db || window.SparkFirestore.db, 'users', user.uid), { aiProvider: provider, lastUpdated: window.SparkFirestore.serverTimestamp() });
-      } catch (e) {
-        // Firestore may be unavailable; local save still works.
-      }
+    if (!provider.apiKey) { window.showCustomToastSystem?.('AI provider', 'API key is required.', 'error'); return; }
+    const bridge = window.SparkWebster;
+    if (!bridge || !bridge.callCloudflare) { window.showCustomToastSystem?.('AI provider', 'Sign in first.', 'error'); return; }
+    try {
+      await bridge.callCloudflare('/api/user/ai-provider', { method: 'POST', body: JSON.stringify(provider) });
+      window.__aiProviderCache = provider;
+      const status = document.getElementById('user-ai-status');
+      if (status) status.textContent = 'Custom provider saved securely.';
+      window.showCustomToastSystem?.('AI provider', 'Saved.', 'success');
+    } catch (e) {
+      window.showCustomToastSystem?.('AI provider', e?.message || 'Save failed.', 'error');
     }
-    window.showCustomToastSystem?.('AI provider', 'Saved.', 'success');
   };
 
   window.spClearAiProvider = async function () {
-    try { localStorage.removeItem('webster-ai-provider'); } catch (e) {}
+    const bridge = window.SparkWebster;
+    if (bridge && bridge.callCloudflare) {
+      try { await bridge.callCloudflare('/api/user/ai-provider', { method: 'DELETE' }); } catch (e) {}
+    }
+    window.__aiProviderCache = {};
     ['user-ai-api-key','user-ai-base-url','user-ai-model','user-ai-image-model'].forEach((id) => { const el = document.getElementById(id); if (el) el.value = ''; });
     const status = document.getElementById('user-ai-status');
     if (status) status.textContent = 'No custom provider saved.';
-    const user = window.SparkFirebase?.auth?.currentUser;
-    if (user && window.SparkFirestore) {
-      try { await window.SparkFirestore.updateDoc(window.SparkFirestore.doc(window.SparkFirestore.db || window.SparkFirestore.db, 'users', user.uid), { aiProvider: null, lastUpdated: window.SparkFirestore.serverTimestamp() }); } catch (e) {}
-    }
     window.showCustomToastSystem?.('AI provider', 'Cleared.', 'info');
   };
 
@@ -4460,7 +4464,7 @@ a{color:inherit}
     if (status) status.textContent = p.apiKey ? 'Custom provider loaded.' : 'No custom provider saved.';
   };
 
-  try { window.spApplyAiProviderToInputs?.(window.spGetAiProvider?.()); } catch (e) {}
+  // Provider is loaded after sign-in; nothing to do here.
 
   window.spImportFromUrl = async function () {
     const url = window.prompt('Enter the URL to import:', 'https://example.com');

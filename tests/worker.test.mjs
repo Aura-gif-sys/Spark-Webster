@@ -835,3 +835,113 @@ test('ownership: another user cannot take over a domain, share, or version', asy
     assert.equal(res.status, 200);
   } finally { b.restore(); a.restore(); }
 });
+
+// ---- Custom AI provider tests ----
+
+function makeKV() {
+  const store = new Map();
+  return {
+    store,
+    async get(key) { return store.has(key) ? store.get(key) : null; },
+    async put(key, value) { store.set(key, value); },
+    async delete(key) { store.delete(key); },
+    async list({ prefix } = {}) {
+      const keys = [];
+      for (const k of store.keys()) if (!prefix || k.startsWith(prefix)) keys.push({ name: k });
+      return { keys };
+    }
+  };
+}
+
+async function makeAiToken() {
+  const crypto = await import('node:crypto');
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const jwk = publicKey.export({ format: 'jwk' });
+  jwk.kid = 'test-kid-ai2';
+  jwk.alg = 'RS256';
+  jwk.use = 'sig';
+  const b64 = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
+  const now = Math.floor(Date.now() / 1000);
+  const header = b64({ alg: 'RS256', typ: 'JWT', kid: 'test-kid-ai2' });
+  const payload = b64({ iss: 'https://securetoken.google.com/spark-webster', aud: 'spark-webster', sub: 'user-ai', iat: now - 10, exp: now + 3600 });
+  const sig = crypto.sign('sha256', Buffer.from(header + '.' + payload), privateKey).toString('base64url');
+  const token = header + '.' + payload + '.' + sig;
+  return { token, jwk };
+}
+
+test('custom AI provider can be saved and loaded', async () => {
+  __resetFirebaseKeysForTests();
+  const crypto = await import('node:crypto');
+  const { token, jwk } = await makeAiToken();
+  const kv = makeKV();
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, ...rest) => {
+    if (String(url).includes('securetoken@system.gserviceaccount.com')) {
+      return new Response(JSON.stringify({ keys: [jwk] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return realFetch(url, ...rest);
+  };
+  try {
+    const saveReq = new Request('https://w.example/api/user/ai-provider', {
+      method: 'POST',
+      headers: corsHeaders({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }),
+      body: JSON.stringify({ apiKey: 'secret-key', baseUrl: 'https://example.com/v1/chat/completions', model: 'm1' })
+    });
+    const saveRes = await worker.fetch(saveReq, { ...ENV, SUBMISSIONS: kv });
+    assert.equal(saveRes.status, 200);
+    const saveBody = await saveRes.json();
+    assert.equal(saveBody.ok, true);
+    assert.equal(saveBody.provider.apiKey, 'secret-key');
+
+    const getReq = new Request('https://w.example/api/user/ai-provider', {
+      method: 'GET',
+      headers: corsHeaders({ Authorization: 'Bearer ' + token })
+    });
+    const getRes = await worker.fetch(getReq, { ...ENV, SUBMISSIONS: kv });
+    assert.equal(getRes.status, 200);
+    const getBody = await getRes.json();
+    assert.equal(getBody.provider.apiKey, 'secret-key');
+    assert.equal(getBody.provider.model, 'm1');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('custom AI provider is used for chat', async () => {
+  __resetFirebaseKeysForTests();
+  const { token, jwk } = await makeAiToken();
+  const kv = makeKV();
+  await kv.put('ai:provider:user-ai', JSON.stringify({ apiKey: 'custom-key', baseUrl: 'https://example.com/v1/chat/completions', model: 'custom-model' }));
+
+  const realFetch = globalThis.fetch;
+  let upstreamHeaders = null;
+  let upstreamBody = null;
+  globalThis.fetch = async (url, ...rest) => {
+    if (String(url).includes('securetoken@system.gserviceaccount.com')) {
+      return new Response(JSON.stringify({ keys: [jwk] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    if (String(url).includes('example.com/v1/chat/completions')) {
+      upstreamHeaders = (rest[0] && rest[0].headers) || null;
+      upstreamBody = rest[0] && rest[0].body ? JSON.parse(rest[0].body) : null;
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'hello from custom' } }] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return realFetch(url, ...rest);
+  };
+  try {
+    const req = new Request('https://w.example/api/ai/chat', {
+      method: 'POST',
+      headers: corsHeaders({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }),
+      body: JSON.stringify({ messages: [{ role: 'user', content: 'hi' }] })
+    });
+    const res = await worker.fetch(req, { ...ENV, SUBMISSIONS: kv });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.text, 'hello from custom');
+    assert.ok(upstreamHeaders, 'upstream called');
+    const auth = upstreamHeaders.Authorization || upstreamHeaders.authorization;
+    assert.equal(auth, 'Bearer custom-key');
+    assert.equal(upstreamBody.model, 'custom-model');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
