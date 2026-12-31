@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="color-scheme" content="dark">
-    <meta name="theme-color" content="#06090f">
+    <meta name="theme-color" content="#000000">
     <link rel="manifest" href="/manifest.json">
     <link rel="apple-touch-icon" href="/icon.svg">
     <title>Webster</title>
@@ -499,6 +499,29 @@
             background-size:200% 100%; animation:shimmer 1.6s infinite linear;
         }
 
+/* Integrated One UI floating capsule bottom navigation (from webster-oneui.html) */
+:root{
+  --oneui-bg:#000000;
+  --oneui-surface:#17171A;
+  --oneui-surface-elevated:#232328;
+  --oneui-border:rgba(255,255,255,0.08);
+  --oneui-text-primary:#FAFAFA;
+  --oneui-text-secondary:#98989F;
+  --oneui-accent:#0381FE;
+  --oneui-accent-soft:rgba(3,129,254,0.16);
+  --oneui-success:#34D399;
+  --radius-card:26px;
+  --radius-pill:9999px;
+  --radius-input:28px;
+}
+.oneui-bottom-nav-wrap{position:fixed;bottom:12px;left:0;right:0;padding:0 14px;z-index:50;pointer-events:none;}
+.oneui-bottom-nav{max-width:512px;margin:0 auto;pointer-events:auto;height:58px;background:rgba(28,28,33,0.92);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border:1px solid var(--oneui-border);border-radius:var(--radius-pill);display:flex;justify-content:space-around;align-items:center;padding:0 6px;box-shadow:0 10px 30px rgba(0,0,0,0.75);}
+.oneui-nav-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--oneui-text-secondary);font-size:10.5px;font-weight:600;padding:6px 10px;border-radius:var(--radius-pill);background:transparent;border:none;cursor:pointer;transition:all 0.2s ease;}
+.oneui-nav-item.active{background:var(--oneui-accent-soft);color:var(--oneui-accent);}
+.oneui-nav-item.danger{color:#F87171;}
+.oneui-toast{position:fixed;top:72px;left:50%;transform:translateX(-50%) translateY(-12px);background:var(--oneui-surface-elevated);color:var(--oneui-text-primary);border:1px solid var(--oneui-border);padding:10px 18px;border-radius:var(--radius-pill);font-size:13px;font-weight:500;opacity:0;pointer-events:none;transition:all 0.25s ease;z-index:60;box-shadow:0 8px 24px rgba(0,0,0,0.6);}
+.oneui-toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+
     </style>
 </head>
 <body class="bg-[#06090f] text-zinc-100 min-h-screen flex flex-col antialiased selection:bg-[#1a3a6b] selection:text-white overflow-hidden relative touch-manipulation">
@@ -707,15 +730,15 @@
 
             
             // Clean active states from mobile menu array layout
-            mobChatBtn.className = "flex flex-col items-center justify-center text-zinc-500 py-1 px-2 oneui-squircle-sm text-[10px] font-medium";
-            mobBuilderBtn.className = "flex flex-col items-center justify-center text-zinc-500 py-1 px-2 oneui-squircle-sm text-[10px] font-medium";
-            mobDomainBtn.className = "flex flex-col items-center justify-center text-zinc-500 py-1 px-2 oneui-squircle-sm text-[10px] font-medium";
-            mobSettingsBtn.className = "flex flex-col items-center justify-center text-zinc-500 py-1 px-2 oneui-squircle-sm text-[10px] font-medium";
-            mobComplianceBtn.className = "flex flex-col items-center justify-center text-zinc-500 py-1 px-2 oneui-squircle-sm text-[10px] font-medium";
+            mobChatBtn.className = "oneui-nav-item";
+            mobBuilderBtn.className = "oneui-nav-item";
+            mobDomainBtn.className = "oneui-nav-item";
+            mobSettingsBtn.className = "oneui-nav-item";
+            mobComplianceBtn.className = "oneui-nav-item";
 
             if (target === 'chat') {
                 tabChatBtn.classList.add('bg-zinc-900', 'text-zinc-100');
-                mobChatBtn.className = "flex flex-col items-center justify-center text-zinc-200 bg-zinc-900 py-1 px-2 oneui-squircle-sm text-[10px] font-bold";
+                mobChatBtn.className = "oneui-nav-item active";
                 if (chatMessagesFeed.children.length === 0) {
                     geminiStarterView.classList.remove('hidden');
                 } else {
@@ -723,20 +746,20 @@
                 }
             } else if (target === 'builder') {
                 tabBuilderBtn.classList.add('bg-zinc-900', 'text-zinc-100');
-                mobBuilderBtn.className = "flex flex-col items-center justify-center text-zinc-200 bg-zinc-900 py-1 px-2 oneui-squircle-sm text-[10px] font-bold";
+                mobBuilderBtn.className = "oneui-nav-item active";
                 builderView.classList.remove('hidden');
             } else if (target === 'settings') {
                 tabSettingsBtn.classList.add('bg-zinc-900', 'text-zinc-100');
-                mobSettingsBtn.className = "flex flex-col items-center justify-center text-zinc-200 bg-zinc-900 py-1 px-2 oneui-squircle-sm text-[10px] font-bold";
+                mobSettingsBtn.className = "oneui-nav-item active";
                 settingsView.classList.remove('hidden');
 
             } else if (target === 'domain') {
                 tabDomainBtn.classList.add('bg-zinc-900', 'text-zinc-100');
-                mobDomainBtn.className = "flex flex-col items-center justify-center text-zinc-200 bg-zinc-900 py-1 px-2 oneui-squircle-sm text-[10px] font-bold";
+                mobDomainBtn.className = "oneui-nav-item active";
                 domainView.classList.remove('hidden');
             } else if (target === 'compliance') {
                 tabComplianceBtn.classList.add('bg-zinc-900', 'text-zinc-100');
-                mobComplianceBtn.className = "flex flex-col items-center justify-center text-zinc-200 bg-zinc-900 py-1 px-2 oneui-squircle-sm text-[10px] font-bold";
+                mobComplianceBtn.className = "oneui-nav-item active";
                 complianceView.classList.remove('hidden');
             }
         }
@@ -1763,7 +1786,7 @@
                 </div>
 
                 <!-- ChatGPT Style Floating Core Input Container -->
-                <div id="chat-composer" class="p-3 sm:p-4 md:p-8 bg-gradient-to-t from-[#06090f] via-[#06090f] to-transparent z-25 flex justify-center flex-shrink-0 absolute sm:relative bottom-12 sm:bottom-0 left-0 right-0">
+                <div id="chat-composer" class="p-3 sm:p-4 md:p-8 bg-gradient-to-t from-[#06090f] via-[#06090f] to-transparent z-25 flex justify-center flex-shrink-0 absolute sm:relative bottom-20 sm:bottom-0 left-0 right-0">
                     <div class="w-full max-w-2xl bg-[#101012] border border-zinc-800/80 oneui-squircle-md p-1.5 flex items-center space-x-2 focus-within:border-zinc-700 transition-colors shadow-xl mx-2 sm:mx-0">
                         <textarea id="main-chat-input" rows="1" placeholder="Ask Spark AI Anything..." class="flex-1 bg-transparent border-none text-xs text-white placeholder-zinc-600 focus:outline-none focus:ring-0 resize-none px-3 py-2 custom-scrollbar max-h-24"></textarea>
 
@@ -1774,35 +1797,35 @@
                     </div>
                 </div>
 
-                <!-- Mobile Bottom Navigation Tray (Samsung One UI Standard Guideline) -->
-                <div class="md:hidden bg-[#06090f]/92 backdrop-blur-xl border-t border-[rgba(120,170,255,.14)] absolute bottom-0 left-0 right-0 z-30 flex justify-around p-1.5 pb-2" style="padding-bottom:env(safe-area-inset-bottom,8px)">
-                    <button id="mob-chat-btn" onclick="switchWorkspaceView('chat')" class="flex flex-col items-center justify-center text-zinc-200 bg-zinc-900 py-1 px-2 oneui-squircle-sm text-[10px] font-bold">
-                        <span class="text-sm">💬</span>
-                        <span class="mt-0.5">Chat</span>
-                    </button>
-                    <button id="mob-builder-btn" onclick="switchWorkspaceView('builder')" class="flex flex-col items-center justify-center text-zinc-500 py-1 px-2 oneui-squircle-sm text-[10px] font-medium">
-                        <span class="text-sm">🧱</span>
-                        <span class="mt-0.5">Build</span>
-                    </button>
-                    <button id="mob-domain-btn" onclick="switchWorkspaceView('domain')" class="flex flex-col items-center justify-center text-zinc-500 py-1 px-2 oneui-squircle-sm text-[10px] font-medium">
-                        <span class="text-sm">🌐</span>
-                        <span class="mt-0.5">Domains</span>
-                    </button>
-                    <button id="mob-settings-btn" onclick="switchWorkspaceView('settings')" class="flex flex-col items-center justify-center text-zinc-500 py-1 px-2 oneui-squircle-sm text-[10px] font-medium">
-                        <span class="text-sm">⚙️</span>
-                        <span class="mt-0.5">Settings</span>
-
-                    </button>
-                    <button id="mob-compliance-btn" onclick="switchWorkspaceView('compliance')" class="flex flex-col items-center justify-center text-zinc-500 py-1 px-2 oneui-squircle-sm text-[10px] font-medium">
-                        <span class="text-sm">🛡️</span>
-                        <span class="mt-0.5">Policy</span>
-                    </button>
-                    <button id="mob-logout-btn" class="flex flex-col items-center justify-center text-zinc-500 py-1 px-2 oneui-squircle-sm text-[10px] font-medium hover:text-rose-400">
-                        <span class="text-sm">❌</span>
-                        <span class="mt-0.5">Exit</span>
-                    </button>
+                <!-- Mobile Bottom Navigation Tray (integrated One UI floating capsule nav) -->
+                <div class="md:hidden oneui-bottom-nav-wrap" style="padding-bottom:env(safe-area-inset-bottom,8px)">
+                    <nav class="oneui-bottom-nav" aria-label="Main navigation">
+                        <button id="mob-chat-btn" onclick="switchWorkspaceView('chat')" class="oneui-nav-item active" data-tab="Chat">
+                            <span class="text-sm">💬</span>
+                            <span>Chat</span>
+                        </button>
+                        <button id="mob-builder-btn" onclick="switchWorkspaceView('builder')" class="oneui-nav-item" data-tab="Build">
+                            <span class="text-sm">🧱</span>
+                            <span>Build</span>
+                        </button>
+                        <button id="mob-domain-btn" onclick="switchWorkspaceView('domain')" class="oneui-nav-item" data-tab="Domains">
+                            <span class="text-sm">🌐</span>
+                            <span>Domains</span>
+                        </button>
+                        <button id="mob-settings-btn" onclick="switchWorkspaceView('settings')" class="oneui-nav-item" data-tab="Settings">
+                            <span class="text-sm">⚙️</span>
+                            <span>Settings</span>
+                        </button>
+                        <button id="mob-compliance-btn" onclick="switchWorkspaceView('compliance')" class="oneui-nav-item" data-tab="Policy">
+                            <span class="text-sm">🛡️</span>
+                            <span>Policy</span>
+                        </button>
+                        <button id="mob-logout-btn" class="oneui-nav-item danger" data-tab="Exit">
+                            <span class="text-sm">❌</span>
+                            <span>Exit</span>
+                        </button>
+                    </nav>
                 </div>
-
             </div>
         </section>
     </main>
