@@ -522,6 +522,8 @@
 .oneui-toast{position:fixed;top:72px;left:50%;transform:translateX(-50%) translateY(-12px);background:var(--oneui-surface-elevated);color:var(--oneui-text-primary);border:1px solid var(--oneui-border);padding:10px 18px;border-radius:var(--radius-pill);font-size:13px;font-weight:500;opacity:0;pointer-events:none;transition:all 0.25s ease;z-index:60;box-shadow:0 8px 24px rgba(0,0,0,0.6);}
 .oneui-toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
 
+    </style>
+<style id="theme-light-css">
 /* Webster One UI refresh — calm surfaces, rounded cards, accessible contrast */
 :root {
 color-scheme: light;
@@ -644,9 +646,15 @@ header { padding-top:calc(10px + env(safe-area-inset-top))!important; padding-bo
 @media(prefers-reduced-motion:reduce) {
 *,*::before,*::after { animation-duration:.01ms!important; animation-iteration-count:1!important; scroll-behavior:auto!important; transition-duration:.01ms!important; }
 }
-
-
-    </style>
+</style>
+<style id="theme-amoled-css" disabled>
+html,body { background:#000!important; color:#e5e5e5!important; }
+#app-workspace [class*='bg-zinc-950'],#app-workspace [class*='bg-zinc-900'],#app-workspace [class*='bg-zinc-800'] { background-color:#0a0a0a!important; }
+#app-workspace [class*='border-zinc-800'],#app-workspace [class*='border-zinc-700'] { border-color:#1a1a1a!important; }
+header { background:rgba(0,0,0,.9)!important; border-color:#1a1a1a!important; }
+#chat-composer>div { background:#0a0a0a!important; border-color:#1a1a1a!important; }
+.oneui-bottom-nav { background:rgba(0,0,0,.95)!important; border-color:#1a1a1a!important; }
+</style>
 </head>
 <body class="bg-[#06090f] text-zinc-100 min-h-screen flex flex-col antialiased selection:bg-[#1a3a6b] selection:text-white overflow-hidden relative touch-manipulation">
 
@@ -1221,6 +1229,11 @@ header { padding-top:calc(10px + env(safe-area-inset-top))!important; padding-bo
             </div>
         </div>
         <div class="flex items-center space-x-3">
+            <select id="theme-select" class="text-[10px] sm:text-[11px] px-2 py-0.5 rounded-full bg-zinc-900 text-zinc-400 font-medium border border-zinc-700" onchange="applyTheme(this.value)">
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+                <option value="amoled">AMOLED</option>
+            </select>
             <span id="sync-status" class="text-[10px] sm:text-[11px] px-2 py-0.5 rounded-full bg-zinc-900 text-zinc-400 font-medium">Connecting...</span>
         </div>
     </header>
@@ -4992,6 +5005,42 @@ document.addEventListener('DOMContentLoaded', function () {
       navigator.serviceWorker.addEventListener('controllerchange', () => window.location.reload());
     });
   })();
+</script>
+
+<script>
+function applyTheme(theme) {
+  const html = document.documentElement;
+  html.dataset.theme = theme;
+  const light = document.getElementById('theme-light-css');
+  const amoled = document.getElementById('theme-amoled-css');
+  if (light) light.disabled = (theme !== 'light');
+  if (amoled) amoled.disabled = (theme !== 'amoled');
+  const meta = document.querySelector('meta[name="color-scheme"]');
+  if (meta) meta.content = (theme === 'light') ? 'light' : 'dark';
+  const themeColor = document.querySelector('meta[name="theme-color"]');
+  if (themeColor) themeColor.content = (theme === 'amoled') ? '#000000' : (theme === 'light' ? '#f3f5fa' : '#06090f');
+  const sel = document.getElementById('theme-select');
+  if (sel && sel.value !== theme) sel.value = theme;
+  try { localStorage.setItem('webster-theme', theme); } catch (e) {}
+}
+(function initTheme() {
+  let theme = 'light';
+  try { theme = localStorage.getItem('webster-theme') || 'light'; } catch (e) {}
+  if (!['light','dark','amoled'].includes(theme)) theme = 'light';
+  applyTheme(theme);
+})();
+</script>
+
+<script>
+document.addEventListener('keydown', (e) => {
+  if (!e.ctrlKey && !e.metaKey) return;
+  const map = { '1':'chat', '2':'builder', '3':'domain', '4':'settings', '5':'compliance' };
+  const view = map[e.key];
+  if (view && typeof switchWorkspaceView === 'function') {
+    e.preventDefault();
+    switchWorkspaceView(view);
+  }
+});
 </script>
 
 </body>
