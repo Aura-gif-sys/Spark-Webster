@@ -66,6 +66,318 @@ function json(data, status, cors) {
   return new Response(JSON.stringify(data), {status, headers: {"Content-Type": "application/json", ...cors}});
 }
 
+function forbidden(cors) {
+  return json({error: "Forbidden: this record belongs to another user."}, 403, cors);
+}
+
+// Ownership record: owner:<kind>:<id> holds the Firebase uid that owns the record.
+// If no owner is stored yet, the current user claims it.
+async function checkRecordOwner(env, record, uid) {
+  if (!env || !env.SUBMISSIONS || !uid) return true;
+  const key = "owner:" + record;
+  const current = await env.SUBMISSIONS.get(key);
+  if (!current) { await env.SUBMISSIONS.put(key, uid); return true; }
+  return current === uid;
+}
+
+function nowIso() { return new Date().toISOString(); }
+
+// Read the email from a verified Firebase token (already checked by verifyFirebaseToken).
+function emailFromToken(token) {
+  try {
+    const part = String(token || "").split(".")[1];
+    if (!part) return "";
+    const payload = JSON.parse(new TextDecoder().decode(b64urlDecode(part)));
+    return String((payload && payload.email) || "").toLowerCase();
+  } catch { return ""; }
+}
+
+// ---- Error log, cron state and alerts ----
+async function logError(env, where, err, extra) {
+  if (!env || !env.SUBMISSIONS) return;
+  try {
+    const key = "errlog:" + Date.now() + ":" + Math.random().toString(36).slice(2, 8);
+    const rec = { where: String(where || ""), message: String((err && err.message) || err || "Unknown error").slice(0, 500), at: nowIso(), ...(extra || {}) };
+    await env.SUBMISSIONS.put(key, JSON.stringify(rec), { expirationTtl: 604800 });
+  } catch {}
+}
+
+async function sendAlert(env, subject, text) {
+  const key = (env && env.RESEND_API_KEY) || "";
+  const to = (env && (env.ALERT_EMAIL || env.NOTIFY_EMAIL || env.OWNER_EMAIL)) || "";
+  if (!key || !to) return false;
+  try {
+    const from = (env && env.RESEND_FROM) || "Webster <onboarding@resend.dev>";
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { "Authorization": "Bearer " + key, "Content-Type": "application/json" },
+      body: JSON.stringify({ from, to: [to], subject, text })
+    });
+    return !!(res && res.ok);
+  } catch { return false; }
+}
+
+async function recordCron(env, job, ok, detail) {
+  if (!env || !env.SUBMISSIONS) return;
+  try {
+    await env.SUBMISSIONS.put("cronlast:" + job, JSON.stringify({ job, ok, detail: String(detail || "").slice(0, 300), at: nowIso() }), { expirationTtl: 2592000 });
+  } catch {}
+}
+
+function isAdmin(env, uid, email) {
+  const uids = String((env && env.ADMIN_UIDS) || "").split(",").map((s) => s.trim()).filter(Boolean);
+  const mails = String((env && env.ADMIN_EMAILS) || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+  return uids.includes(uid) || !!(email && mails.includes(email));
+}
+
+// ---- Team roles ----
+// team:<siteId> is a JSON list of {email, role, uid, status}.
+async function readTeam(env, siteId) {
+  if (!env || !env.SUBMISSIONS) return [];
+  try {
+    const raw = await env.SUBMISSIONS.get("team:" + siteId);
+    const list = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) ? list : [];
+  } catch { return []; }
+}
+
+async function writeTeam(env, siteId, list) {
+  if (!env || !env.SUBMISSIONS) return;
+  await env.SUBMISSIONS.put("team:" + siteId, JSON.stringify(list));
+}
+
+function teamRoleFor(list, uid, email) {
+  const mail = String(email || "").toLowerCase();
+  const hit = (list || []).find((m) => m && m.role && m.status === "active" && ((m.uid && m.uid === uid) || (mail && String(m.email || "").toLowerCase() === mail)));
+  return hit ? hit.role : "";
+}
+
+// Owners can read and write. Editors can read and write. Viewers can read only.
+// The first user to touch an unowned site claims it.
+async function checkSiteAccess(env, siteId, uid, minRole = "write", email = "") {
+  if (!env || !env.SUBMISSIONS || !uid) return true;
+  const key = "owner:site:" + siteId;
+  const owner = await env.SUBMISSIONS.get(key);
+  if (!owner) { await env.SUBMISSIONS.put(key, uid); return true; }
+  if (owner === uid) return true;
+  const role = teamRoleFor(await readTeam(env, siteId), uid, email);
+  if (!role) return false;
+  if (minRole === "read") return true;
+  return role === "editor" || role === "owner";
+}
+
+function checkSiteRead(env, siteId, uid, email) {
+  return checkSiteAccess(env, siteId, uid, "read", email);
+}
+
+function checkSiteOwner(env, siteId, uid) {
+  return checkRecordOwner(env, "site:" + siteId, uid);
+}
+
+// ---- Edge cache ----
+function edgeCacheStore() {
+  try { return (typeof caches !== "undefined" && caches && caches.default) || null; } catch { return null; }
+}
+
+async function edgeCacheGet(key) {
+  const store = edgeCacheStore();
+  if (!store) return null;
+  try {
+    const res = await store.match(new Request(key));
+    if (!res) return null;
+    return await res.json();
+  } catch { return null; }
+}
+
+async function edgeCachePut(key, value) {
+  const store = edgeCacheStore();
+  if (!store) return;
+  try {
+    await store.put(new Request(key), new Response(JSON.stringify(value), { headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=300" } }));
+  } catch {}
+}
+
+// Change the cache generation for a site. Old cache keys stop being used at once.
+async function purgeSiteCache(env, siteId) {
+  if (!env || !env.SUBMISSIONS || !siteId) return;
+  try { await env.SUBMISSIONS.put("gen:" + siteId, Date.now() + "-" + Math.random().toString(36).slice(2, 8)); } catch {}
+}
+
+async function findRedirect(env, siteId, subPath) {
+  try {
+    const raw = await env.SUBMISSIONS.get("redirects:" + siteId);
+    if (!raw) return null;
+    const rules = JSON.parse(raw);
+    return (Array.isArray(rules) ? rules : []).find((r) => r && r.from === subPath) || null;
+  } catch { return null; }
+}
+
+async function recordAb(env, prefix, siteId, variant) {
+  if (!env || !env.SUBMISSIONS) return;
+  try {
+    await env.SUBMISSIONS.put(prefix + ":" + siteId + ":" + variant + ":" + Date.now() + ":" + Math.random().toString(36).slice(2, 8), "1", { expirationTtl: 2592000 });
+  } catch {}
+}
+
+async function abResults(env, siteId, variants) {
+  const out = {};
+  const names = Array.isArray(variants) && variants.length ? variants : ["A", "B"];
+  for (const v of names) out[v] = { views: 0, sends: 0 };
+  if (!env || !env.SUBMISSIONS) return out;
+  try {
+    const views = await env.SUBMISSIONS.list({ prefix: "abv:" + siteId + ":" });
+    for (const k of (views.keys || [])) {
+      const v = k.name.split(":")[2];
+      if (v && out[v]) out[v].views++;
+    }
+    const sends = await env.SUBMISSIONS.list({ prefix: "abc:" + siteId + ":" });
+    for (const k of (sends.keys || [])) {
+      const v = k.name.split(":")[2];
+      if (v && out[v]) out[v].sends++;
+    }
+  } catch {}
+  return out;
+}
+
+function htmlPageResponse(html, cors, custom) {
+  const headers = {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=300, s-maxage=600"};
+  if (!custom) Object.assign(headers, cors);
+  return new Response(html, {status: 200, headers});
+}
+
+function redirectResponse(rule, cors, custom) {
+  const headers = {"Location": rule.to};
+  if (!custom) Object.assign(headers, cors);
+  return new Response(null, {status: rule.code || 301, headers});
+}
+
+function envelopeResponse(envelope, cors, custom) {
+  if (!envelope) return null;
+  if (envelope.type === "redirect") return redirectResponse({to: envelope.to, code: envelope.status}, cors, custom);
+  if (!envelope.html) return null;
+  return htmlPageResponse(envelope.html, cors, custom);
+}
+
+// Serve a published site: redirects, multi-page records, A/B variants, edge cache.
+async function servePublishedSite(request, env, siteId, subPath, cors, custom) {
+  if (!env || !env.SUBMISSIONS || !siteId) return null;
+  const kv = env.SUBMISSIONS;
+  let path = subPath || "/";
+  try { path = decodeURIComponent(path); } catch {}
+  const isHome = !path || path === "/";
+  let ab = null;
+  try { const raw = await kv.get("ab:" + siteId); ab = raw ? JSON.parse(raw) : null; } catch {}
+  // A/B tests swap the home page only. Other paths keep their page or redirect.
+  if (isHome && ab && ab.variants && Object.keys(ab.variants).length) {
+    const names = Object.keys(ab.variants);
+    const cookieName = "wb_ab_" + siteId.replace(/[^a-z0-9_-]/gi, "_");
+    let picked = "";
+    const cookie = request.headers.get("Cookie") || "";
+    const m = cookie.match(new RegExp("(?:^|;\\s*)" + cookieName + "=([^;]+)"));
+    if (m && names.includes(m[1])) picked = m[1];
+    if (!picked) picked = names[Math.floor(Math.random() * names.length)];
+    const redirect = await findRedirect(env, siteId, path);
+    if (redirect) return redirectResponse(redirect, cors, custom);
+    await recordAb(env, "abv", siteId, picked);
+    const html = String(ab.variants[picked] || "");
+    const headers = {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store", "Set-Cookie": cookieName + "=" + picked + "; Path=/; Max-Age=2592000; SameSite=Lax"};
+    if (!custom) Object.assign(headers, cors);
+    return new Response(html, {status: 200, headers});
+  }
+  const gen = (await kv.get("gen:" + siteId)) || "0";
+  // Cache keys stay on the Worker's own origin, because the Cache API only stores same-zone URLs.
+  let cacheOrigin = "https://spark-webster.sparkx.workers.dev";
+  try { cacheOrigin = new URL(request.url).origin; } catch {}
+  const cacheKey = cacheOrigin + "/__wb_cache/" + (custom ? "h/" + encodeURIComponent(custom) : "s/" + encodeURIComponent(siteId)) + "?v=" + encodeURIComponent(gen) + "&p=" + encodeURIComponent(subPath);
+  const cached = await edgeCacheGet(cacheKey);
+  if (cached) return envelopeResponse(cached, cors, custom);
+  const redirect = await findRedirect(env, siteId, path);
+  let envelope;
+  if (redirect) {
+    envelope = {type: "redirect", status: redirect.code || 301, to: redirect.to};
+  } else {
+    let html = null;
+    if (path && path !== "/") {
+      let pageRaw = null;
+      try {
+        pageRaw = await kv.get("page:" + siteId + ":" + path);
+        if (!pageRaw && path.length > 1 && path.endsWith("/")) pageRaw = await kv.get("page:" + siteId + ":" + path.slice(0, -1));
+      } catch {}
+      if (pageRaw) { try { const p = JSON.parse(pageRaw); html = p && typeof p.html === "string" ? p.html : null; } catch {} }
+    }
+    if (html === null) html = await kv.get("html:" + siteId);
+    if (html === null && siteId.startsWith("share_")) html = await kv.get("share:" + siteId.slice(6));
+    if (!html) return null;
+    envelope = {type: "html", html};
+  }
+  await edgeCachePut(cacheKey, envelope);
+  return envelopeResponse(envelope, cors, custom);
+}
+
+// ---- Form delivery ----
+function escHtml(v) {
+  return String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+// Send a stored submission to the webhook and alert email. Saves the delivery state on the record.
+async function deliverSubmission(env, record, key) {
+  record.delivery = "none"; record.emailSent = false; record.webhookSent = false; record.deliveryError = "";
+  let tried = false;
+  const webhookUrl = (env && env.WEBHOOK_URL) || "";
+  if (webhookUrl) {
+    tried = true;
+    try {
+      const r = await fetch(webhookUrl, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(record)});
+      record.webhookSent = !!(r && r.ok);
+    } catch (e) { record.deliveryError = String((e && e.message) || e).slice(0, 200); }
+  }
+  const resendKey = (env && env.RESEND_API_KEY) || "";
+  const notifyTo = (env && (env.NOTIFY_EMAIL || env.OWNER_EMAIL)) || "";
+  if (resendKey && notifyTo) {
+    tried = true;
+    try {
+      const from = (env && env.RESEND_FROM) || "Webster <onboarding@resend.dev>";
+      const r = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {"Authorization": "Bearer " + resendKey, "Content-Type": "application/json"},
+        body: JSON.stringify({
+          from, to: [notifyTo],
+          subject: "New contact form submission",
+          html: "<p><b>Name:</b> " + escHtml(record.name) + "</p><p><b>Email:</b> " + escHtml(record.email) + "</p><p><b>Message:</b> " + escHtml(record.message) + "</p>"
+        })
+      });
+      record.emailSent = !!(r && r.ok);
+      if (!r.ok) record.deliveryError = "Email service returned status " + (r && r.status);
+    } catch (e) { record.deliveryError = String((e && e.message) || e).slice(0, 200); }
+  }
+  record.delivery = tried ? ((record.emailSent || record.webhookSent) ? "sent" : "failed") : "none";
+  record.deliveredAt = record.delivery === "sent" ? nowIso() : "";
+  if (key && env && env.SUBMISSIONS) { try { await env.SUBMISSIONS.put(key, JSON.stringify(record)); } catch {} }
+  return record;
+}
+
+function randToken(len = 24) {
+  const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
+  let out = "";
+  for (let i = 0; i < len; i++) out += chars[Math.floor(Math.random() * chars.length)];
+  return out;
+}
+
+// Version keys look like publish:<siteId>:<timestamp>.
+function siteIdFromVersion(version) {
+  const m = String(version || "").match(/^publish:(.+):\d+$/);
+  return m ? m[1] : "";
+}
+
+// True when the domain is already mapped to another user's site.
+async function domainOwnedByOther(env, domain, siteId, uid) {
+  if (!env || !env.SUBMISSIONS || !domain) return false;
+  const existing = await env.SUBMISSIONS.get("domain:" + domain);
+  if (!existing || existing === siteId) return false;
+  const owner = await env.SUBMISSIONS.get("owner:site:" + existing);
+  return !!(owner && owner !== uid);
+}
+
 function corsFor(request, env) {
   const requestOrigin = request.headers.get("Origin") || "";
   const allowedOrigin = ((env && env.ALLOWED_ORIGIN && requestOrigin === env.ALLOWED_ORIGIN) || /^https:\/\/[a-z0-9.-]+\.pages\.dev$/.test(requestOrigin))
@@ -79,47 +391,28 @@ function corsFor(request, env) {
 }
 
 export default {
-  async fetch(request, env) {
+  async _fetch(request, env) {
     const url = new URL(request.url);
     const cors = corsFor(request, env);
     if (request.method === "OPTIONS") return new Response(null, {headers: cors});
 
-    // Serve published sites.
+    // Serve published sites: redirects, pages, A/B variants, edge cache.
     if (request.method === "GET") {
-      let siteId = null, subPath = url.pathname;
+      let siteId = null, subPath = url.pathname, customHost = null;
       const m = url.pathname.match(/^\/s\/([^/]+)(\/.*)?$/);
       if (m && env && env.SUBMISSIONS) {
-        siteId = m[1];
+        siteId = decodeURIComponent(m[1]);
         subPath = m[2] || "/";
-        // Redirects.
-        try {
-          const raw = await env.SUBMISSIONS.get("redirects:" + siteId);
-          if (raw) {
-            const rules = JSON.parse(raw);
-            const rule = (rules || []).find((r) => r.from === subPath);
-            if (rule) return new Response(null, {status: rule.code || 301, headers: {"Location": rule.to, ...cors}});
-          }
-        } catch {}
-        let html = await env.SUBMISSIONS.get("html:" + siteId);
-        if (!html && siteId.startsWith("share_")) html = await env.SUBMISSIONS.get("share:" + siteId.slice(6));
-        if (html) return new Response(html, {status: 200, headers: {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=300, s-maxage=600", ...cors}});
-      }
-      const host = (request.headers.get("Host") || "").split(":")[0];
-      if (host && host !== url.host && env && env.SUBMISSIONS) {
-        const did = await env.SUBMISSIONS.get("domain:" + host);
-        if (did) {
-          siteId = did; subPath = url.pathname;
-          try {
-            const raw = await env.SUBMISSIONS.get("redirects:" + did);
-            if (raw) {
-              const rules = JSON.parse(raw);
-              const rule = (rules || []).find((r) => r.from === subPath);
-              if (rule) return new Response(null, {status: rule.code || 301, headers: {"Location": rule.to}});
-            }
-          } catch {}
-          const html = await env.SUBMISSIONS.get("html:" + did);
-          if (html) return new Response(html, {status: 200, headers: {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=300, s-maxage=600"}});
+      } else {
+        const host = (request.headers.get("Host") || "").split(":")[0];
+        if (host && host !== url.host && env && env.SUBMISSIONS) {
+          const did = await env.SUBMISSIONS.get("domain:" + host);
+          if (did) { siteId = did; subPath = url.pathname; customHost = host; }
         }
+      }
+      if (siteId) {
+        const served = await servePublishedSite(request, env, siteId, subPath, cors, customHost);
+        if (served) return served;
       }
     }
 
@@ -134,82 +427,6 @@ export default {
         try { await env.SUBMISSIONS.put(key, "1", {expirationTtl: 2592000}); } catch {}
       }
       return json({ok: true}, 200, cors);
-    }
-
-    if (url.pathname === "/api/analytics/summary" && request.method === "GET") {
-      const siteId = (url.searchParams.get("siteId") || "").trim();
-      if (!siteId) return json({error: "siteId is required"}, 400, cors);
-      let views = 0, submissions = 0, events = 0;
-      if (env && env.SUBMISSIONS) {
-        try {
-          const list = await env.SUBMISSIONS.list({prefix: "view:" + siteId + ":"});
-          views = (list.keys || []).length;
-          const legacy = await env.SUBMISSIONS.get("views:" + siteId);
-          if (legacy) views += (parseInt(legacy, 10) || 0);
-        } catch {}
-        try {
-          const list = await env.SUBMISSIONS.list({prefix: "subm:" + siteId + ":"});
-          submissions = (list.keys || []).length;
-        } catch {}
-        try {
-          const list = await env.SUBMISSIONS.list({prefix: "evt:"});
-          events = (list.keys || []).filter((k) => k.name.includes(":" + siteId + ":")).length;
-        } catch {}
-      }
-      return json({views, submissions, events}, 200, cors);
-    }
-
-    if (url.pathname === "/api/share/create" && request.method === "POST") {
-      let body = {}; try { body = await request.json(); } catch {}
-      const id = String(body.id || "").slice(0, 40);
-      const html = typeof body.html === "string" ? body.html : "";
-      if (!id || !html) return json({error: "id and html are required"}, 400, cors);
-      try { if (env && env.SUBMISSIONS) await env.SUBMISSIONS.put("share:" + id, html); } catch {}
-      const origin = (env && env.ALLOWED_ORIGIN) || "";
-      return json({ok: true, url: origin + "/s/share_" + id}, 200, cors);
-    }
-
-    if (url.pathname === "/api/sites/version" && request.method === "GET") {
-      const version = (url.searchParams.get("version") || "").trim();
-      if (!version) return json({error: "version is required"}, 400, cors);
-      if (!env || !env.SUBMISSIONS) return json({error: "storage unavailable"}, 503, cors);
-      const v = await env.SUBMISSIONS.get(version);
-      if (!v) return json({error: "version not found"}, 404, cors);
-      let rec = null; try { rec = JSON.parse(v); } catch {}
-      const versionKey = rec && rec.versionKey;
-      const html = versionKey ? await env.SUBMISSIONS.get(versionKey) : null;
-      return json({version, html: html || ""}, 200, cors);
-    }
-
-    if (url.pathname === "/api/sites/versions" && request.method === "GET") {
-      const siteId = (url.searchParams.get("siteId") || "").trim();
-      if (!siteId) return json({error: "siteId is required"}, 400, cors);
-      if (!env || !env.SUBMISSIONS) return json({versions: []}, 200, cors);
-      const list = await env.SUBMISSIONS.list({prefix: "publish:" + siteId + ":"});
-      const versions = [];
-      for (const k of (list.keys || [])) {
-        const v = await env.SUBMISSIONS.get(k.name);
-        if (v) { try { const r = JSON.parse(v); versions.push({id: k.name, createdAt: r.createdAt}); } catch {} }
-      }
-      versions.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-      return json({versions}, 200, cors);
-    }
-
-    if (url.pathname === "/api/sites/rollback" && request.method === "POST") {
-      let body = {}; try { body = await request.json(); } catch {}
-      const siteId = String(body.siteId || "").slice(0, 80);
-      const version = String(body.version || "").slice(0, 120);
-      if (!siteId || !version) return json({error: "siteId and version are required"}, 400, cors);
-      if (!env || !env.SUBMISSIONS) return json({error: "storage unavailable"}, 503, cors);
-      const v = await env.SUBMISSIONS.get(version);
-      if (!v) return json({error: "version not found"}, 404, cors);
-      let rec = null; try { rec = JSON.parse(v); } catch {}
-      const versionKey = rec && rec.versionKey;
-      if (versionKey) {
-        const oldHtml = await env.SUBMISSIONS.get(versionKey);
-        if (oldHtml) await env.SUBMISSIONS.put("html:" + siteId, oldHtml);
-      }
-      return json({ok: true, message: "Rolled back. The previous version is now live."}, 200, cors);
     }
 
     if (url.pathname === "/api/forms/submit" && request.method === "POST") {
@@ -227,8 +444,12 @@ export default {
 
       let body = {};
       try { body = await request.json(); } catch {}
-      // Honeypot.
+      // Honeypot: pretend success and keep the message in the spam folder.
       if (body && (body.website || body.url || body.hp)) {
+        const hpSite = String(body.siteId || "site").slice(0, 80);
+        const hpKey = "subm:" + hpSite + ":" + Date.now() + ":" + Math.random().toString(36).slice(2, 8);
+        const hpRec = { siteId: hpSite, name: String(body.name || "").slice(0, 120), email: String(body.email || "").slice(0, 200), message: String(body.message || "").slice(0, 2000), createdAt: new Date().toISOString(), ip: request.headers.get("CF-Connecting-IP") || "", spam: true, delivery: "none", honeypot: true };
+        try { if (env && env.SUBMISSIONS) await env.SUBMISSIONS.put(hpKey, JSON.stringify(hpRec)); } catch (e) {}
         return json({ok: true, message: "Thanks. Your message was received."}, 200, cors);
       }
       if (!body || typeof body.email !== "string" || !body.email.includes("@")) {
@@ -257,39 +478,23 @@ export default {
       const siteId = String(body.siteId || "site").slice(0, 80);
       const key = "subm:" + siteId + ":" + Date.now() + ":" + Math.random().toString(36).slice(2, 8);
       const record = {
+        key,
         siteId,
         name: String(body.name || "").slice(0, 120),
         email: String(body.email).slice(0, 200),
         message: String(body.message || "").slice(0, 2000),
         createdAt: new Date().toISOString(),
-        ip: request.headers.get("CF-Connecting-IP") || ""
+        ip: request.headers.get("CF-Connecting-IP") || "",
+        spam: false,
+        delivery: "pending"
       };
+      // A/B test conversion: the page sends the variant it showed.
+      const abVariant = String(body.ab || "").replace(/[^a-z0-9_-]/gi, "").slice(0, 20);
+      if (abVariant) { record.ab = abVariant; await recordAb(env, "abc", siteId, abVariant); }
       try {
         if (env && env.SUBMISSIONS) await env.SUBMISSIONS.put(key, JSON.stringify(record));
       } catch (e) {}
-      // Optional webhook delivery.
-      const webhookUrl = (env && env.WEBHOOK_URL) || "";
-      if (webhookUrl) {
-        try { await fetch(webhookUrl, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(record)}); } catch {}
-      }
-
-      // Email alert via Resend (optional): prefer NOTIFY_EMAIL, fall back to OWNER_EMAIL.
-      const resendKey = (env && env.RESEND_API_KEY) || "";
-      const notifyTo = (env && (env.NOTIFY_EMAIL || env.OWNER_EMAIL)) || "";
-      if (resendKey && notifyTo) {
-        try {
-          const from = (env && env.RESEND_FROM) || "Webster <onboarding@resend.dev>";
-          await fetch("https://api.resend.com/emails", {
-            method: "POST",
-            headers: { "Authorization": "Bearer " + resendKey, "Content-Type": "application/json" },
-            body: JSON.stringify({
-              from, to: [notifyTo],
-              subject: "New contact form submission",
-              html: "<p><b>Name:</b> " + String(body.name || "") + "</p><p><b>Email:</b> " + String(body.email || "") + "</p><p><b>Message:</b> " + String(message) + "</p>"
-            })
-          });
-        } catch {}
-      }
+      await deliverSubmission(env, record, key);
 
       return json({ok: true, message: "Thanks. Your message was received."}, 200, cors);
     }
@@ -330,6 +535,93 @@ export default {
     const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
     const verifiedUid = token ? await verifyFirebaseToken(token, env) : false;
     if (!verifiedUid) return json({error: "Unauthorized"}, 401, cors);
+    const verifiedEmail = emailFromToken(token);
+
+    // Site-scoped records: the signed-in user must own the record.
+    // The first user to touch an unowned record claims it.
+    if (url.pathname === "/api/analytics/summary" && request.method === "GET") {
+      const siteId = (url.searchParams.get("siteId") || "").trim();
+      if (!siteId) return json({error: "siteId is required"}, 400, cors);
+      if (!(await checkSiteRead(env, siteId, verifiedUid, verifiedEmail))) return forbidden(cors);
+      let views = 0, submissions = 0, events = 0;
+      if (env && env.SUBMISSIONS) {
+        try {
+          const list = await env.SUBMISSIONS.list({prefix: "view:" + siteId + ":"});
+          views = (list.keys || []).length;
+          const legacy = await env.SUBMISSIONS.get("views:" + siteId);
+          if (legacy) views += (parseInt(legacy, 10) || 0);
+        } catch {}
+        try {
+          const list = await env.SUBMISSIONS.list({prefix: "subm:" + siteId + ":"});
+          submissions = (list.keys || []).length;
+        } catch {}
+        try {
+          const list = await env.SUBMISSIONS.list({prefix: "evt:"});
+          events = (list.keys || []).filter((k) => k.name.includes(":" + siteId + ":")).length;
+        } catch {}
+      }
+      return json({views, submissions, events}, 200, cors);
+    }
+
+    if (url.pathname === "/api/share/create" && request.method === "POST") {
+      let body = {}; try { body = await request.json(); } catch {}
+      const id = String(body.id || "").slice(0, 40);
+      const html = typeof body.html === "string" ? body.html : "";
+      if (!id || !html) return json({error: "id and html are required"}, 400, cors);
+      if (!(await checkRecordOwner(env, "share:" + id, verifiedUid))) return forbidden(cors);
+      try { if (env && env.SUBMISSIONS) await env.SUBMISSIONS.put("share:" + id, html); } catch {}
+      const origin = (env && env.ALLOWED_ORIGIN) || "";
+      return json({ok: true, url: origin + "/s/share_" + id}, 200, cors);
+    }
+
+    if (url.pathname === "/api/sites/version" && request.method === "GET") {
+      const version = (url.searchParams.get("version") || "").trim();
+      if (!version) return json({error: "version is required"}, 400, cors);
+      const vSite = siteIdFromVersion(version);
+      if (!vSite) return json({error: "version not found"}, 404, cors);
+      if (!(await checkSiteRead(env, vSite, verifiedUid, verifiedEmail))) return forbidden(cors);
+      if (!env || !env.SUBMISSIONS) return json({error: "storage unavailable"}, 503, cors);
+      const v = await env.SUBMISSIONS.get(version);
+      if (!v) return json({error: "version not found"}, 404, cors);
+      let rec = null; try { rec = JSON.parse(v); } catch {}
+      const versionKey = rec && rec.versionKey;
+      const html = versionKey ? await env.SUBMISSIONS.get(versionKey) : null;
+      return json({version, html: html || ""}, 200, cors);
+    }
+
+    if (url.pathname === "/api/sites/versions" && request.method === "GET") {
+      const siteId = (url.searchParams.get("siteId") || "").trim();
+      if (!siteId) return json({error: "siteId is required"}, 400, cors);
+      if (!(await checkSiteRead(env, siteId, verifiedUid, verifiedEmail))) return forbidden(cors);
+      if (!env || !env.SUBMISSIONS) return json({versions: []}, 200, cors);
+      const list = await env.SUBMISSIONS.list({prefix: "publish:" + siteId + ":"});
+      const versions = [];
+      for (const k of (list.keys || [])) {
+        const v = await env.SUBMISSIONS.get(k.name);
+        if (v) { try { const r = JSON.parse(v); versions.push({id: k.name, createdAt: r.createdAt}); } catch {} }
+      }
+      versions.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+      return json({versions}, 200, cors);
+    }
+
+    if (url.pathname === "/api/sites/rollback" && request.method === "POST") {
+      let body = {}; try { body = await request.json(); } catch {}
+      const siteId = String(body.siteId || "").slice(0, 80);
+      const version = String(body.version || "").slice(0, 120);
+      if (!siteId || !version) return json({error: "siteId and version are required"}, 400, cors);
+      if (!(await checkSiteAccess(env, siteId, verifiedUid, "write", verifiedEmail))) return forbidden(cors);
+      if (siteIdFromVersion(version) !== siteId) return json({error: "version does not belong to this site"}, 403, cors);
+      if (!env || !env.SUBMISSIONS) return json({error: "storage unavailable"}, 503, cors);
+      const v = await env.SUBMISSIONS.get(version);
+      if (!v) return json({error: "version not found"}, 404, cors);
+      let rec = null; try { rec = JSON.parse(v); } catch {}
+      const versionKey = rec && rec.versionKey;
+      if (versionKey) {
+        const oldHtml = await env.SUBMISSIONS.get(versionKey);
+        if (oldHtml) { await env.SUBMISSIONS.put("html:" + siteId, oldHtml); await purgeSiteCache(env, siteId); }
+      }
+      return json({ok: true, message: "Rolled back. The previous version is now live."}, 200, cors);
+    }
 
     if (url.pathname === "/api/ai/image" && request.method === "POST") {
       const aiKey = env && env.AI_API_KEY;
@@ -339,6 +631,8 @@ export default {
       let body = {}; try { body = await request.json(); } catch {}
       const prompt = String(body.prompt || "").slice(0, 500);
       if (!prompt) return json({error: "prompt is required"}, 400, cors);
+      const siteId = String(body.siteId || "site").slice(0, 60).replace(/[^a-z0-9_-]/gi, "") || "site";
+      if (!(await checkSiteAccess(env, siteId, verifiedUid, "write", verifiedEmail))) return forbidden(cors);
       const model = (env && env.AI_IMAGE_MODEL) || "gemini-2.5-flash-image";
       let bytes = null, contentType = "image/png";
 
@@ -403,8 +697,7 @@ export default {
       }
 
       if (!bytes) return json({error: "Image generation failed. Check AI_IMAGE_MODEL and provider support."}, 502, cors);
-      const siteId = String(body.siteId || "site").slice(0, 60).replace(/[^a-z0-9_-]/gi, "");
-      const key = "img/" + (siteId || "site") + "/" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
+      const key = "img/" + siteId + "/" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
       try { await env.IMAGES.put(key, bytes, {httpMetadata: {contentType}}); } catch (e) { return json({error: "Storage failed"}, 500, cors); }
       return json({ok: true, key, url: "/api/images/" + key}, 200, cors);
     }
@@ -554,21 +847,31 @@ export default {
 
     if (url.pathname === "/api/forms/list" && request.method === "GET") {
       const siteId = (url.searchParams.get("siteId") || "").trim();
+      const folder = (url.searchParams.get("folder") || "inbox").trim();
       if (!siteId) return json({error: "siteId is required"}, 400, cors);
+      if (!(await checkSiteRead(env, siteId, verifiedUid, verifiedEmail))) return forbidden(cors);
       if (!env || !env.SUBMISSIONS) return json({submissions: []}, 200, cors);
       const list = await env.SUBMISSIONS.list({prefix: "subm:" + siteId + ":"});
       const out = [];
-      for (const k of (list.keys || []).slice(0, 100)) {
+      for (const k of (list.keys || []).slice(0, 200)) {
         const v = await env.SUBMISSIONS.get(k.name);
-        if (v) { try { out.push(JSON.parse(v)); } catch {} }
+        if (!v) continue;
+        try {
+          const rec = JSON.parse(v);
+          const isSpam = !!rec.spam;
+          if (folder === "spam" && !isSpam) continue;
+          if (folder !== "spam" && folder !== "all" && isSpam) continue;
+          out.push({ ...rec, key: k.name, spam: isSpam, delivery: rec.delivery || "none" });
+        } catch {}
       }
       out.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-      return json({submissions: out}, 200, cors);
+      return json({submissions: out, folder}, 200, cors);
     }
 
     if (url.pathname === "/api/redirects" && request.method === "GET") {
       const siteId = (url.searchParams.get("siteId") || "").trim();
       if (!siteId) return json({error: "siteId is required"}, 400, cors);
+      if (!(await checkSiteRead(env, siteId, verifiedUid, verifiedEmail))) return forbidden(cors);
       if (!env || !env.SUBMISSIONS) return json({redirects: []}, 200, cors);
       const raw = await env.SUBMISSIONS.get("redirects:" + siteId);
       let redirects = []; try { redirects = raw ? JSON.parse(raw) : []; } catch {}
@@ -579,6 +882,7 @@ export default {
       let body = {}; try { body = await request.json(); } catch {}
       const siteId = String(body.siteId || "").slice(0, 80);
       if (!siteId) return json({error: "siteId is required"}, 400, cors);
+      if (!(await checkSiteAccess(env, siteId, verifiedUid, "write", verifiedEmail))) return forbidden(cors);
       if (!env || !env.SUBMISSIONS) return json({error: "storage unavailable"}, 503, cors);
       let list = []; try { const raw = await env.SUBMISSIONS.get("redirects:" + siteId); list = raw ? JSON.parse(raw) : []; } catch {}
       let from = String(body.from || "").trim().slice(0, 200);
@@ -590,6 +894,7 @@ export default {
       list = list.filter((r) => r.from !== from);
       list.push({ from, to, code });
       await env.SUBMISSIONS.put("redirects:" + siteId, JSON.stringify(list));
+      await purgeSiteCache(env, siteId);
       return json({ok: true, redirects: list}, 200, cors);
     }
 
@@ -599,10 +904,12 @@ export default {
       let from = String(body.from || "").trim().slice(0, 200);
       if (from && !from.startsWith("/")) from = "/" + from;
       if (!siteId) return json({error: "siteId is required"}, 400, cors);
+      if (!(await checkSiteAccess(env, siteId, verifiedUid, "write", verifiedEmail))) return forbidden(cors);
       if (!env || !env.SUBMISSIONS) return json({error: "storage unavailable"}, 503, cors);
       let list = []; try { const raw = await env.SUBMISSIONS.get("redirects:" + siteId); list = raw ? JSON.parse(raw) : []; } catch {}
       list = list.filter((r) => r.from !== from);
       await env.SUBMISSIONS.put("redirects:" + siteId, JSON.stringify(list));
+      await purgeSiteCache(env, siteId);
       return json({ok: true, redirects: list}, 200, cors);
     }
 
@@ -695,29 +1002,54 @@ export default {
       }
     }
 
+    // Point a custom domain at the Worker route that serves published sites.
     if (url.pathname === "/api/domains/connect" && request.method === "POST") {
       let body = {}; try { body = await request.json(); } catch {}
-      if (!body.domain) return json({error: "domain is required"}, 400, cors);
+      const domain = String(body.domain || "").trim().toLowerCase().slice(0, 200);
+      if (!domain || !/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(domain) || !domain.includes(".")) return json({error: "A valid domain is required"}, 400, cors);
+      const siteId = String(body.siteId || "").slice(0, 80).trim();
+      if (siteId) {
+        if (await domainOwnedByOther(env, domain, siteId, verifiedUid)) return json({error: "This domain is used by another user's site."}, 403, cors);
+        if (!(await checkSiteAccess(env, siteId, verifiedUid, "write", verifiedEmail))) return forbidden(cors);
+        if (env && env.SUBMISSIONS) { try { await env.SUBMISSIONS.put("domain:" + domain, siteId); await purgeSiteCache(env, siteId); } catch {} }
+      }
       const token = (env && (env.CF_API_TOKEN || env.CLOUDFLARE_API_TOKEN)) || "";
       const zoneId = (env && (env.CF_ZONE_ID || env.CLOUDFLARE_ZONE_ID)) || "";
-      if (token && zoneId) {
-        try {
-          await fetch("https://api.cloudflare.com/client/v4/zones/" + encodeURIComponent(zoneId) + "/dns_records", {
-            method: "POST",
-            headers: {"Authorization": "Bearer " + token, "Content-Type": "application/json"},
-            body: JSON.stringify({type: "CNAME", name: body.domain, content: (env.PAGES_TARGET || "spark-webster.pages.dev"), proxied: true, ttl: 1})
-          });
-          return json({ok: true, domain: body.domain, status: "connected", message: "DNS record created on Cloudflare."}, 200, cors);
-        } catch {
-          return json({ok: true, domain: body.domain, status: "queued", message: "Could not create DNS record; request queued."}, 202, cors);
-        }
+      const target = (env && env.WORKER_TARGET) || "spark-webster.sparkx.workers.dev";
+      if (!token || !zoneId) {
+        return json({ok: false, domain, status: "not_configured", message: "Domain mapping saved, but DNS was not changed. Add CF_API_TOKEN and CF_ZONE_ID to the Worker to create the DNS record and Worker route."}, 503, cors);
       }
-      return json({ok: true, domain: body.domain, status: "queued", message: "Domain connection request accepted. Add CF_API_TOKEN and CF_ZONE_ID to the Worker to create DNS records automatically."}, 202, cors);
+      const headers = {"Authorization": "Bearer " + token, "Content-Type": "application/json"};
+      let dnsOk = false, dnsError = "";
+      try {
+        const r = await fetch("https://api.cloudflare.com/client/v4/zones/" + encodeURIComponent(zoneId) + "/dns_records", {method: "POST", headers, body: JSON.stringify({type: "CNAME", name: domain, content: target, proxied: true, ttl: 1})});
+        const j = await r.json().catch(() => ({}));
+        dnsOk = !!(r.ok && j && j.success !== false);
+        if (!dnsOk) dnsError = (j && j.errors && j.errors[0] && j.errors[0].message) || ("DNS request failed with status " + r.status);
+      } catch (e) { dnsError = String((e && e.message) || e); }
+      if (!dnsOk) {
+        await logError(env, "domains/connect:dns", new Error(dnsError || "DNS failed"), {domain});
+        return json({ok: false, domain, status: "dns_failed", message: "Could not point " + domain + " at the Worker: " + (dnsError || "Cloudflare refused the DNS record.")}, 502, cors);
+      }
+      let routeOk = false, routeError = "";
+      try {
+        const r = await fetch("https://api.cloudflare.com/client/v4/zones/" + encodeURIComponent(zoneId) + "/workers/routes", {method: "POST", headers, body: JSON.stringify({pattern: domain + "/*", script: (env && env.WORKER_NAME) || "spark-webster"})});
+        const j = await r.json().catch(() => ({}));
+        routeOk = !!(r.ok && j && j.success !== false);
+        if (!routeOk) routeError = (j && j.errors && j.errors[0] && j.errors[0].message) || ("Route request failed with status " + r.status);
+      } catch (e) { routeError = String((e && e.message) || e); }
+      try { if (env && env.SUBMISSIONS) await env.SUBMISSIONS.put("domainstatus:" + domain, JSON.stringify({domain, siteId, dns: true, route: routeOk, at: nowIso()})); } catch {}
+      if (!routeOk) {
+        await logError(env, "domains/connect:route", new Error(routeError || "Route failed"), {domain});
+        return json({ok: false, domain, status: "route_failed", dns: true, message: "DNS points " + domain + " at the Worker, but the Worker route was not added: " + (routeError || "Cloudflare refused the route.")}, 502, cors);
+      }
+      return json({ok: true, domain, status: "connected", message: domain + " now points at the Worker and serves your published site."}, 200, cors);
     }
 
     if (url.pathname === "/api/sites/schedule" && request.method === "GET") {
       const siteId = (url.searchParams.get("siteId") || "").trim();
       if (!siteId) return json({error: "siteId is required"}, 400, cors);
+      if (!(await checkSiteRead(env, siteId, verifiedUid, verifiedEmail))) return forbidden(cors);
       if (!env || !env.SUBMISSIONS) return json({schedule: null}, 200, cors);
       const raw = await env.SUBMISSIONS.get("schedule:" + siteId);
       let schedule = null; try { schedule = raw ? JSON.parse(raw) : null; } catch {}
@@ -732,12 +1064,555 @@ export default {
       const when = typeof publishAt === "number" ? publishAt : Date.parse(String(publishAt || ""));
       if (!siteId || !domain) return json({error: "siteId and domain are required"}, 400, cors);
       if (!when || isNaN(when)) return json({error: "publishAt must be a valid time"}, 400, cors);
+      // Check the domain before claiming the site, so a refused call leaves no trace.
+      if (await domainOwnedByOther(env, domain, siteId, verifiedUid)) return json({error: "This domain is used by another user's site."}, 403, cors);
+      if (!(await checkSiteAccess(env, siteId, verifiedUid, "write", verifiedEmail))) return forbidden(cors);
       if (!env || !env.SUBMISSIONS) return json({error: "storage unavailable"}, 503, cors);
       const html = typeof body.html === "string" ? body.html : "";
       const record = {siteId, domain, publishAt: new Date(when).toISOString(), createdAt: new Date().toISOString()};
+      // Drop the old schedule HTML first, so a new schedule never reuses it.
+      await env.SUBMISSIONS.delete("schedulehtml:" + siteId);
       if (html) await env.SUBMISSIONS.put("schedulehtml:" + siteId, html);
       await env.SUBMISSIONS.put("schedule:" + siteId, JSON.stringify(record));
       return json({ok: true, schedule: record}, 200, cors);
+    }
+
+    if (url.pathname === "/api/sites/schedule" && request.method === "DELETE") {
+      let body = {}; try { body = await request.json(); } catch {}
+      const siteId = String(body.siteId || "").slice(0, 80);
+      if (!siteId) return json({error: "siteId is required"}, 400, cors);
+      if (!(await checkSiteAccess(env, siteId, verifiedUid, "write", verifiedEmail))) return forbidden(cors);
+      if (!env || !env.SUBMISSIONS) return json({error: "storage unavailable"}, 503, cors);
+      await env.SUBMISSIONS.delete("schedule:" + siteId);
+      await env.SUBMISSIONS.delete("schedulehtml:" + siteId);
+      return json({ok: true}, 200, cors);
+    }
+
+    // ---- Site registry, stable ids, drafts ----
+    if (url.pathname === "/api/sites/list" && request.method === "GET") {
+      const out = [];
+      if (env && env.SUBMISSIONS) {
+        try {
+          const owned = await env.SUBMISSIONS.list({prefix: "owner:site:"});
+          for (const k of (owned.keys || [])) {
+            const owner = await env.SUBMISSIONS.get(k.name);
+            const siteId = k.name.slice("owner:site:".length);
+            if (owner !== verifiedUid) continue;
+            let name = siteId, updatedAt = "";
+            try { const raw = await env.SUBMISSIONS.get("site:" + siteId); if (raw) { const s = JSON.parse(raw); name = s.name || siteId; updatedAt = s.updatedAt || s.createdAt || ""; } } catch {}
+            out.push({siteId, name, role: "owner", updatedAt});
+          }
+        } catch {}
+      }
+      return json({sites: out}, 200, cors);
+    }
+
+    if (url.pathname === "/api/sites/rename" && request.method === "POST") {
+      let body = {}; try { body = await request.json(); } catch {}
+      const siteId = String(body.siteId || "").slice(0, 80).trim();
+      const name = String(body.name || "").slice(0, 120).trim();
+      if (!siteId || !name) return json({error: "siteId and name are required"}, 400, cors);
+      if (!(await checkSiteAccess(env, siteId, verifiedUid, "write", verifiedEmail))) return forbidden(cors);
+      if (!env || !env.SUBMISSIONS) return json({error: "storage unavailable"}, 503, cors);
+      let site = {siteId, name, createdAt: nowIso()};
+      try { const raw = await env.SUBMISSIONS.get("site:" + siteId); if (raw) site = JSON.parse(raw); } catch {}
+      site = {...site, siteId, name, updatedAt: nowIso()};
+      await env.SUBMISSIONS.put("site:" + siteId, JSON.stringify(site));
+      return json({ok: true, site}, 200, cors);
+    }
+
+    if (url.pathname === "/api/sites/draft" && request.method === "GET") {
+      const siteId = (url.searchParams.get("siteId") || "").trim();
+      if (!siteId) return json({error: "siteId is required"}, 400, cors);
+      if (!(await checkSiteRead(env, siteId, verifiedUid, verifiedEmail))) return forbidden(cors);
+      if (!env || !env.SUBMISSIONS) return json({draft: null}, 200, cors);
+      const raw = await env.SUBMISSIONS.get("draft:" + siteId);
+      let draft = null; try { draft = raw ? JSON.parse(raw) : null; } catch {}
+      return json({draft}, 200, cors);
+    }
+
+    if (url.pathname === "/api/sites/draft" && request.method === "POST") {
+      let body = {}; try { body = await request.json(); } catch {}
+      const siteId = String(body.siteId || "").slice(0, 80).trim();
+      if (!siteId) return json({error: "siteId is required"}, 400, cors);
+      if (!(await checkSiteAccess(env, siteId, verifiedUid, "write", verifiedEmail))) return forbidden(cors);
+      const state = typeof body.state === "string" ? body.state : JSON.stringify(body.state || "");
+      if (!state || state.length > 500000) return json({error: "state is required and must be smaller than 500 KB"}, 400, cors);
+      if (!env || !env.SUBMISSIONS) return json({error: "storage unavailable"}, 503, cors);
+      const savedAt = nowIso();
+      await env.SUBMISSIONS.put("draft:" + siteId, JSON.stringify({siteId, state, savedAt}));
+      return json({ok: true, savedAt}, 200, cors);
+    }
+
+    if (url.pathname === "/api/sites/draft" && request.method === "DELETE") {
+      let body = {}; try { body = await request.json(); } catch {}
+      const siteId = String(body.siteId || "").slice(0, 80).trim();
+      if (!siteId) return json({error: "siteId is required"}, 400, cors);
+      if (!(await checkSiteAccess(env, siteId, verifiedUid, "write", verifiedEmail))) return forbidden(cors);
+      if (env && env.SUBMISSIONS) await env.SUBMISSIONS.delete("draft:" + siteId);
+      return json({ok: true}, 200, cors);
+    }
+
+    // ---- Multi-page sites ----
+    function cleanPagePath(p) {
+      let path = String(p || "").trim().slice(0, 200);
+      if (!path) return "";
+      if (!path.startsWith("/")) path = "/" + path;
+      if (path === "/" || path.includes("..") || path.includes("?") || path.includes("#") || /\s/.test(path)) return "";
+      return path;
+    }
+
+    if (url.pathname === "/api/pages" && request.method === "GET") {
+      const siteId = (url.searchParams.get("siteId") || "").trim();
+      if (!siteId) return json({error: "siteId is required"}, 400, cors);
+      if (!(await checkSiteRead(env, siteId, verifiedUid, verifiedEmail))) return forbidden(cors);
+      const pages = [];
+      if (env && env.SUBMISSIONS) {
+        const list = await env.SUBMISSIONS.list({prefix: "page:" + siteId + ":"});
+        for (const k of (list.keys || [])) {
+          const raw = await env.SUBMISSIONS.get(k.name);
+          if (!raw) continue;
+          try { const p = JSON.parse(raw); pages.push({path: p.path, title: p.title || "", updatedAt: p.updatedAt || ""}); } catch {}
+        }
+      }
+      pages.sort((a, b) => String(a.path).localeCompare(String(b.path)));
+      return json({pages}, 200, cors);
+    }
+
+    if (url.pathname === "/api/page" && request.method === "GET") {
+      const siteId = (url.searchParams.get("siteId") || "").trim();
+      const path = cleanPagePath(url.searchParams.get("path"));
+      if (!siteId || !path) return json({error: "siteId and path are required"}, 400, cors);
+      if (!(await checkSiteRead(env, siteId, verifiedUid, verifiedEmail))) return forbidden(cors);
+      if (!env || !env.SUBMISSIONS) return json({page: null}, 200, cors);
+      const raw = await env.SUBMISSIONS.get("page:" + siteId + ":" + path);
+      let page = null; try { page = raw ? JSON.parse(raw) : null; } catch {}
+      return json({page}, 200, cors);
+    }
+
+    if (url.pathname === "/api/pages" && request.method === "POST") {
+      let body = {}; try { body = await request.json(); } catch {}
+      const siteId = String(body.siteId || "").slice(0, 80).trim();
+      const path = cleanPagePath(body.path);
+      const title = String(body.title || "").slice(0, 120).trim();
+      const html = typeof body.html === "string" ? body.html : "";
+      if (!siteId || !path) return json({error: "siteId and a valid path are required"}, 400, cors);
+      if (!html) return json({error: "html is required"}, 400, cors);
+      if (!(await checkSiteAccess(env, siteId, verifiedUid, "write", verifiedEmail))) return forbidden(cors);
+      if (!env || !env.SUBMISSIONS) return json({error: "storage unavailable"}, 503, cors);
+      const page = {path, title: title || path, html, updatedAt: nowIso()};
+      await env.SUBMISSIONS.put("page:" + siteId + ":" + path, JSON.stringify(page));
+      await purgeSiteCache(env, siteId);
+      return json({ok: true, page: {path: page.path, title: page.title, updatedAt: page.updatedAt}}, 200, cors);
+    }
+
+    if (url.pathname === "/api/pages" && request.method === "DELETE") {
+      let body = {}; try { body = await request.json(); } catch {}
+      const siteId = String(body.siteId || "").slice(0, 80).trim();
+      const path = cleanPagePath(body.path);
+      if (!siteId || !path) return json({error: "siteId and a valid path are required"}, 400, cors);
+      if (!(await checkSiteAccess(env, siteId, verifiedUid, "write", verifiedEmail))) return forbidden(cors);
+      if (env && env.SUBMISSIONS) { await env.SUBMISSIONS.delete("page:" + siteId + ":" + path); await purgeSiteCache(env, siteId); }
+      return json({ok: true}, 200, cors);
+    }
+
+    // ---- Real A/B tests ----
+    if (url.pathname === "/api/sites/ab" && request.method === "GET") {
+      const siteId = (url.searchParams.get("siteId") || "").trim();
+      if (!siteId) return json({error: "siteId is required"}, 400, cors);
+      if (!(await checkSiteRead(env, siteId, verifiedUid, verifiedEmail))) return forbidden(cors);
+      let ab = null;
+      if (env && env.SUBMISSIONS) { try { const raw = await env.SUBMISSIONS.get("ab:" + siteId); ab = raw ? JSON.parse(raw) : null; } catch {} }
+      const names = ab && ab.variants ? Object.keys(ab.variants) : [];
+      return json({running: !!(ab && names.length), variants: names, results: await abResults(env, siteId, names)}, 200, cors);
+    }
+
+    if (url.pathname === "/api/sites/ab" && request.method === "POST") {
+      let body = {}; try { body = await request.json(); } catch {}
+      const siteId = String(body.siteId || "").slice(0, 80).trim();
+      if (!siteId) return json({error: "siteId is required"}, 400, cors);
+      if (!(await checkSiteAccess(env, siteId, verifiedUid, "write", verifiedEmail))) return forbidden(cors);
+      const variants = body.variants && typeof body.variants === "object" ? body.variants : null;
+      const names = variants ? Object.keys(variants) : [];
+      if (!variants || names.length < 2 || names.length > 4) return json({error: "variants must hold 2 to 4 HTML versions"}, 400, cors);
+      for (const n of names) {
+        if (!/^[A-Za-z0-9_-]{1,20}$/.test(n)) return json({error: "variant names must be short letters or numbers"}, 400, cors);
+        if (typeof variants[n] !== "string" || !variants[n]) return json({error: "variant " + n + " needs HTML"}, 400, cors);
+      }
+      if (!env || !env.SUBMISSIONS) return json({error: "storage unavailable"}, 503, cors);
+      await env.SUBMISSIONS.put("ab:" + siteId, JSON.stringify({siteId, variants, createdAt: nowIso()}));
+      await purgeSiteCache(env, siteId);
+      return json({ok: true, variants: names}, 200, cors);
+    }
+
+    if (url.pathname === "/api/sites/ab" && request.method === "DELETE") {
+      let body = {}; try { body = await request.json(); } catch {}
+      const siteId = String(body.siteId || "").slice(0, 80).trim();
+      if (!siteId) return json({error: "siteId is required"}, 400, cors);
+      if (!(await checkSiteAccess(env, siteId, verifiedUid, "write", verifiedEmail))) return forbidden(cors);
+      if (env && env.SUBMISSIONS) { await env.SUBMISSIONS.delete("ab:" + siteId); await purgeSiteCache(env, siteId); }
+      return json({ok: true}, 200, cors);
+    }
+
+    // ---- Team invites with roles ----
+    if (url.pathname === "/api/team" && request.method === "GET") {
+      const siteId = (url.searchParams.get("siteId") || "").trim();
+      if (!siteId) return json({error: "siteId is required"}, 400, cors);
+      if (!(await checkSiteRead(env, siteId, verifiedUid, verifiedEmail))) return forbidden(cors);
+      const members = (await readTeam(env, siteId)).map((m) => ({email: m.email, role: m.role, status: m.status, uid: m.uid || "", joinedAt: m.joinedAt || "", invitedAt: m.invitedAt || ""}));
+      return json({members}, 200, cors);
+    }
+
+    if (url.pathname === "/api/team/invite" && request.method === "POST") {
+      let body = {}; try { body = await request.json(); } catch {}
+      const siteId = String(body.siteId || "").slice(0, 80).trim();
+      const email = String(body.email || "").trim().toLowerCase().slice(0, 200);
+      const role = body.role === "viewer" ? "viewer" : "editor";
+      if (!siteId || !email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({error: "siteId and a valid email are required"}, 400, cors);
+      if (!(await checkSiteOwner(env, siteId, verifiedUid))) return forbidden(cors);
+      if (!env || !env.SUBMISSIONS) return json({error: "storage unavailable"}, 503, cors);
+      const current = await readTeam(env, siteId);
+      if (current.some((m) => m && m.status === "active" && String(m.email || "").toLowerCase() === email)) {
+        return json({error: email + " is already on this team."}, 409, cors);
+      }
+      const token = randToken(24);
+      const invite = {token, siteId, email, role, invitedBy: verifiedUid, createdAt: nowIso(), expiresAt: new Date(Date.now() + 7 * 86400000).toISOString()};
+      await env.SUBMISSIONS.put("invite:" + token, JSON.stringify(invite), {expirationTtl: 604800});
+      const list = (await readTeam(env, siteId)).filter((m) => String(m.email || "").toLowerCase() !== email || m.status === "active");
+      list.push({email, role, status: "pending", invitedAt: nowIso(), invitedBy: verifiedUid});
+      await writeTeam(env, siteId, list);
+      const base = ((env && env.ALLOWED_ORIGIN) || "https://spark-webster.pages.dev").replace(/\/+$/, "");
+      const inviteUrl = base + "/?invite=" + token;
+      let emailSent = false;
+      const resendKey = (env && env.RESEND_API_KEY) || "";
+      if (resendKey) {
+        try {
+          const from = (env && env.RESEND_FROM) || "Webster <onboarding@resend.dev>";
+          const r = await fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: {"Authorization": "Bearer " + resendKey, "Content-Type": "application/json"},
+            body: JSON.stringify({from, to: [email], subject: "You are invited to edit " + siteId + " on Webster", text: "Accept the invite: " + inviteUrl + "\nThe invite expires in 7 days."})
+          });
+          emailSent = !!(r && r.ok);
+        } catch {}
+      }
+      return json({ok: true, email, role, inviteUrl, emailSent, message: emailSent ? "Invite email sent to " + email + "." : "Invite created. Email is not set up, so share this link: " + inviteUrl}, 200, cors);
+    }
+
+    if (url.pathname === "/api/team/accept" && request.method === "POST") {
+      let body = {}; try { body = await request.json(); } catch {}
+      const token = String(body.token || "").slice(0, 80).trim();
+      if (!token) return json({error: "token is required"}, 400, cors);
+      if (!env || !env.SUBMISSIONS) return json({error: "storage unavailable"}, 503, cors);
+      const raw = await env.SUBMISSIONS.get("invite:" + token);
+      let invite = null; try { invite = raw ? JSON.parse(raw) : null; } catch {}
+      if (!invite || !invite.siteId) return json({error: "Invite not found or expired."}, 404, cors);
+      if (invite.expiresAt && Date.parse(invite.expiresAt) < Date.now()) { await env.SUBMISSIONS.delete("invite:" + token); return json({error: "Invite expired."}, 410, cors); }
+      if (!verifiedEmail || String(invite.email || "").toLowerCase() !== verifiedEmail) return json({error: "This invite is for another email address."}, 403, cors);
+      const next = (await readTeam(env, invite.siteId)).filter((m) => String(m.email || "").toLowerCase() !== String(invite.email || "").toLowerCase());
+      next.push({email: invite.email, role: invite.role, uid: verifiedUid, status: "active", joinedAt: nowIso()});
+      await writeTeam(env, invite.siteId, next);
+      await env.SUBMISSIONS.delete("invite:" + token);
+      return json({ok: true, siteId: invite.siteId, role: invite.role}, 200, cors);
+    }
+
+    if (url.pathname === "/api/team" && request.method === "DELETE") {
+      let body = {}; try { body = await request.json(); } catch {}
+      const siteId = String(body.siteId || "").slice(0, 80).trim();
+      const email = String(body.email || "").trim().toLowerCase().slice(0, 200);
+      if (!siteId || !email) return json({error: "siteId and email are required"}, 400, cors);
+      if (!(await checkSiteOwner(env, siteId, verifiedUid))) return forbidden(cors);
+      if (!env || !env.SUBMISSIONS) return json({error: "storage unavailable"}, 503, cors);
+      const next = (await readTeam(env, siteId)).filter((m) => String(m.email || "").toLowerCase() !== email);
+      await writeTeam(env, siteId, next);
+      try {
+        const invites = await env.SUBMISSIONS.list({prefix: "invite:"});
+        for (const k of (invites.keys || [])) {
+          const raw = await env.SUBMISSIONS.get(k.name);
+          try { const inv = JSON.parse(raw); if (inv && inv.siteId === siteId && String(inv.email || "").toLowerCase() === email) await env.SUBMISSIONS.delete(k.name); } catch {}
+        }
+      } catch {}
+      return json({ok: true, members: next}, 200, cors);
+    }
+
+    // ---- Forms inbox actions ----
+    if (url.pathname === "/api/forms/resend" && request.method === "POST") {
+      let body = {}; try { body = await request.json(); } catch {}
+      const siteId = String(body.siteId || "").slice(0, 80).trim();
+      const key = String(body.key || "").slice(0, 200);
+      if (!siteId || !key.startsWith("subm:" + siteId + ":")) return json({error: "siteId and key are required"}, 400, cors);
+      if (!(await checkSiteAccess(env, siteId, verifiedUid, "write", verifiedEmail))) return forbidden(cors);
+      if (!env || !env.SUBMISSIONS) return json({error: "storage unavailable"}, 503, cors);
+      const raw = await env.SUBMISSIONS.get(key);
+      if (!raw) return json({error: "submission not found"}, 404, cors);
+      let rec = null; try { rec = JSON.parse(raw); } catch {}
+      if (!rec) return json({error: "submission is damaged"}, 500, cors);
+      await deliverSubmission(env, rec, key);
+      return json({ok: true, delivery: rec.delivery, emailSent: rec.emailSent, webhookSent: rec.webhookSent, deliveryError: rec.deliveryError, message: rec.delivery === "sent" ? "Sent again." : (rec.delivery === "none" ? "No email or webhook is set up, so nothing was sent." : "Send failed: " + (rec.deliveryError || "check the email and webhook settings."))}, 200, cors);
+    }
+
+    if (url.pathname === "/api/forms/spam" && request.method === "POST") {
+      let body = {}; try { body = await request.json(); } catch {}
+      const siteId = String(body.siteId || "").slice(0, 80).trim();
+      const key = String(body.key || "").slice(0, 200);
+      if (!siteId || !key.startsWith("subm:" + siteId + ":")) return json({error: "siteId and key are required"}, 400, cors);
+      if (!(await checkSiteAccess(env, siteId, verifiedUid, "write", verifiedEmail))) return forbidden(cors);
+      if (!env || !env.SUBMISSIONS) return json({error: "storage unavailable"}, 503, cors);
+      const raw = await env.SUBMISSIONS.get(key);
+      if (!raw) return json({error: "submission not found"}, 404, cors);
+      let rec = null; try { rec = JSON.parse(raw); } catch {}
+      if (!rec) return json({error: "submission is damaged"}, 500, cors);
+      rec.spam = !!body.spam;
+      await env.SUBMISSIONS.put(key, JSON.stringify(rec));
+      return json({ok: true, spam: rec.spam}, 200, cors);
+    }
+
+    if (url.pathname === "/api/forms" && request.method === "DELETE") {
+      let body = {}; try { body = await request.json(); } catch {}
+      const siteId = String(body.siteId || "").slice(0, 80).trim();
+      const key = String(body.key || "").slice(0, 200);
+      if (!siteId || !key.startsWith("subm:" + siteId + ":")) return json({error: "siteId and key are required"}, 400, cors);
+      if (!(await checkSiteAccess(env, siteId, verifiedUid, "write", verifiedEmail))) return forbidden(cors);
+      if (env && env.SUBMISSIONS) await env.SUBMISSIONS.delete(key);
+      return json({ok: true}, 200, cors);
+    }
+
+    // ---- Site backup and restore ----
+    if (url.pathname === "/api/sites/backup" && request.method === "GET") {
+      const siteId = (url.searchParams.get("siteId") || "").trim();
+      if (!siteId) return json({error: "siteId is required"}, 400, cors);
+      if (!(await checkSiteRead(env, siteId, verifiedUid, verifiedEmail))) return forbidden(cors);
+      if (!env || !env.SUBMISSIONS) return json({error: "storage unavailable"}, 503, cors);
+      const kv = env.SUBMISSIONS;
+      const html = (await kv.get("html:" + siteId)) || "";
+      let redirects = []; try { const raw = await kv.get("redirects:" + siteId); redirects = raw ? JSON.parse(raw) : []; } catch {}
+      let schedule = null, scheduleHtml = ""; try { const raw = await kv.get("schedule:" + siteId); schedule = raw ? JSON.parse(raw) : null; } catch {}
+      if (schedule) scheduleHtml = (await kv.get("schedulehtml:" + siteId)) || "";
+      const pages = [];
+      const plist = await kv.list({prefix: "page:" + siteId + ":"});
+      for (const k of (plist.keys || [])) {
+        const raw = await kv.get(k.name); if (!raw) continue;
+        try { const p = JSON.parse(raw); pages.push({path: p.path, title: p.title || "", html: p.html || ""}); } catch {}
+      }
+      let draft = null; try { const raw = await kv.get("draft:" + siteId); if (raw) { const d = JSON.parse(raw); draft = d.state || null; } } catch {}
+      let ab = null; try { const raw = await kv.get("ab:" + siteId); if (raw) { const a = JSON.parse(raw); ab = a && a.variants ? {variants: a.variants} : null; } } catch {}
+      let name = siteId, domain = "";
+      try { const raw = await kv.get("site:" + siteId); if (raw) name = JSON.parse(raw).name || siteId; } catch {}
+      try {
+        const list = await kv.list({prefix: "publish:" + siteId + ":"});
+        const keys = (list.keys || []).sort((a, b) => a.name.localeCompare(b.name));
+        if (keys.length) { const r = JSON.parse((await kv.get(keys[keys.length - 1].name)) || "{}"); domain = r.domain || ""; }
+      } catch {}
+      return json({format: "webster-backup-v1", createdAt: nowIso(), siteId, name, domain, html, redirects, schedule, scheduleHtml, pages, draft, ab}, 200, cors);
+    }
+
+    if (url.pathname === "/api/sites/restore" && request.method === "POST") {
+      let body = {}; try { body = await request.json(); } catch {}
+      const bundle = body.bundle;
+      if (!bundle || typeof bundle !== "object" || (bundle.format !== "webster-backup-v1" && typeof bundle.html !== "string")) return json({error: "A Webster backup bundle is required"}, 400, cors);
+      const target = String(body.targetSiteId || bundle.siteId || "").slice(0, 80).trim();
+      if (!target) return json({error: "targetSiteId is required"}, 400, cors);
+      if (!(await checkSiteAccess(env, target, verifiedUid, "write", verifiedEmail))) return forbidden(cors);
+      if (!env || !env.SUBMISSIONS) return json({error: "storage unavailable"}, 503, cors);
+      const kv = env.SUBMISSIONS;
+      const domain = String(body.domain || bundle.domain || "").trim().toLowerCase().slice(0, 200);
+      if (domain && await domainOwnedByOther(env, domain, target, verifiedUid)) return json({error: "This domain is used by another user's site."}, 403, cors);
+      const html = typeof bundle.html === "string" ? bundle.html : "";
+      if (html) await kv.put("html:" + target, html);
+      const redirects = (Array.isArray(bundle.redirects) ? bundle.redirects : [])
+        .filter((r) => r && typeof r.from === "string" && typeof r.to === "string" && r.from.startsWith("/") && (r.to.startsWith("/") || /^https?:\/\//i.test(r.to)))
+        .map((r) => ({from: r.from.slice(0, 200), to: r.to.slice(0, 500), code: r.code === 302 ? 302 : 301}));
+      await kv.put("redirects:" + target, JSON.stringify(redirects));
+      const pages = Array.isArray(bundle.pages) ? bundle.pages : [];
+      let pageCount = 0;
+      for (const p of pages) {
+        const path = cleanPagePath(p && p.path);
+        if (!path || typeof p.html !== "string" || !p.html) continue;
+        await kv.put("page:" + target + ":" + path, JSON.stringify({path, title: String(p.title || "").slice(0, 120), html: p.html, updatedAt: nowIso()}));
+        pageCount++;
+      }
+      if (typeof bundle.draft === "string" && bundle.draft) await kv.put("draft:" + target, JSON.stringify({siteId: target, state: bundle.draft, savedAt: nowIso()}));
+      else await kv.delete("draft:" + target);
+      let abVariants = null;
+      if (bundle.ab && bundle.ab.variants && typeof bundle.ab.variants === "object") {
+        const names = Object.keys(bundle.ab.variants).filter((n) => /^[A-Za-z0-9_-]{1,20}$/.test(n) && typeof bundle.ab.variants[n] === "string" && bundle.ab.variants[n]);
+        if (names.length >= 2 && names.length <= 4) {
+          abVariants = {};
+          for (const n of names) abVariants[n] = bundle.ab.variants[n];
+        }
+      }
+      if (abVariants) await kv.put("ab:" + target, JSON.stringify({siteId: target, variants: abVariants, createdAt: nowIso()}));
+      else await kv.delete("ab:" + target);
+      const sched = bundle.schedule;
+      const schedDomain = (domain || String((sched && sched.domain) || "")).slice(0, 200);
+      if (sched && sched.publishAt && schedDomain) {
+        await kv.delete("schedulehtml:" + target);
+        if (typeof bundle.scheduleHtml === "string" && bundle.scheduleHtml) await kv.put("schedulehtml:" + target, bundle.scheduleHtml);
+        await kv.put("schedule:" + target, JSON.stringify({siteId: target, domain: schedDomain, publishAt: String(sched.publishAt), createdAt: nowIso()}));
+      } else {
+        await kv.delete("schedule:" + target);
+        await kv.delete("schedulehtml:" + target);
+      }
+      if (domain && html) {
+        await kv.put("domain:" + domain, target);
+        const versionKey = "html:" + target + ":" + Date.now();
+        await kv.put(versionKey, html);
+        await kv.put("publish:" + target + ":" + Date.now(), JSON.stringify({siteId: target, domain, status: "published", ssl: "active", createdAt: nowIso(), versionKey, restored: true}));
+      }
+      const name = String(bundle.name || target).slice(0, 120);
+      let site = {siteId: target, name, createdAt: nowIso()};
+      try { const raw = await kv.get("site:" + target); if (raw) site = JSON.parse(raw); } catch {}
+      site = {...site, siteId: target, name, updatedAt: nowIso()};
+      await kv.put("site:" + target, JSON.stringify(site));
+      await purgeSiteCache(env, target);
+      return json({ok: true, siteId: target, restored: {html: !!html, domain: domain && html ? domain : "", redirects: redirects.length, pages: pageCount, draft: typeof bundle.draft === "string" && !!bundle.draft, schedule: !!(sched && sched.publishAt && schedDomain)}}, 200, cors);
+    }
+
+    // ---- Domain connection status ----
+    if (url.pathname === "/api/domains/status" && request.method === "GET") {
+      const domain = (url.searchParams.get("domain") || "").trim().toLowerCase().slice(0, 200);
+      if (!domain) return json({error: "domain is required"}, 400, cors);
+      if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9-]+)+$/.test(domain)) return json({error: "A valid domain is required"}, 400, cors);
+      if (!env || !env.SUBMISSIONS) return json({error: "storage unavailable"}, 503, cors);
+      const mappedSiteId = (await env.SUBMISSIONS.get("domain:" + domain)) || "";
+      if (mappedSiteId && !(await checkSiteRead(env, mappedSiteId, verifiedUid, verifiedEmail))) return forbidden(cors);
+      let dns = null;
+      const token = (env.CF_API_TOKEN || env.CLOUDFLARE_API_TOKEN) || "";
+      const zoneId = (env.CF_ZONE_ID || env.CLOUDFLARE_ZONE_ID) || "";
+      if (token && zoneId) {
+        try {
+          const r = await fetch("https://api.cloudflare.com/client/v4/zones/" + encodeURIComponent(zoneId) + "/dns_records?name=" + encodeURIComponent(domain), {headers: {"Authorization": "Bearer " + token}});
+          const j = await r.json().catch(() => ({}));
+          const rec = j && Array.isArray(j.result) ? j.result[0] : null;
+          dns = rec ? {exists: true, type: rec.type || "", target: rec.content || "", proxied: !!rec.proxied} : {exists: false};
+        } catch { dns = null; }
+      }
+      let live = false;
+      if (mappedSiteId) {
+        try {
+          const ctrl = new AbortController();
+          const t = setTimeout(() => ctrl.abort(), 4000);
+          const r = await fetch("https://" + domain + "/", {method: "HEAD", signal: ctrl.signal});
+          clearTimeout(t);
+          live = !!(r && (r.ok || r.status < 500));
+        } catch { live = false; }
+      }
+      let last = null; try { const raw = await env.SUBMISSIONS.get("domainstatus:" + domain); last = raw ? JSON.parse(raw) : null; } catch {}
+      return json({domain, mapped: !!mappedSiteId, mappedSiteId, dns, live, last, status: live ? "live" : (mappedSiteId ? "pending" : "not_mapped")}, 200, cors);
+    }
+
+    // ---- Real domain purchase through the Cloudflare Registrar API (billable) ----
+    if (url.pathname === "/api/domains/buy" && request.method === "POST") {
+      let body = {}; try { body = await request.json(); } catch {}
+      const domain = String(body.domain || "").trim().toLowerCase().slice(0, 200);
+      if (!domain || !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9-]+)+$/.test(domain)) return json({error: "A valid domain is required"}, 400, cors);
+      if (body.confirm !== domain) return json({error: "Send confirm with the exact domain name to buy it. A purchase charges the account and cannot be refunded."}, 400, cors);
+      const token = (env && (env.CF_API_TOKEN || env.CLOUDFLARE_API_TOKEN)) || "";
+      const accountId = (env && (env.CF_ACCOUNT_ID || env.CLOUDFLARE_ACCOUNT_ID)) || "";
+      if (!token || !accountId) return json({error: "Domain purchase is not set up. Add CF_API_TOKEN (with Registrar write permission) and CF_ACCOUNT_ID to the Worker. The Cloudflare account also needs a billing profile and a default registrant contact."}, 503, cors);
+      if (!env || !env.SUBMISSIONS) return json({error: "storage unavailable"}, 503, cors);
+      const years = Math.min(10, Math.max(1, parseInt(body.years, 10) || 1));
+      const headers = {"Authorization": "Bearer " + token, "Content-Type": "application/json"};
+      let check = null;
+      try {
+        const r = await fetch("https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(accountId) + "/registrar/domain-check", {method: "POST", headers, body: JSON.stringify({domains: [domain]})});
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j || j.success === false) {
+          const msg = (j && j.errors && j.errors[0] && j.errors[0].message) || ("Registrar check failed with status " + r.status);
+          await logError(env, "domains/buy:check", new Error(msg), {domain});
+          return json({error: msg}, 502, cors);
+        }
+        check = (Array.isArray(j.result) ? j.result[0] : null) || (j.result && (j.result.domains ? j.result.domains[0] : j.result)) || null;
+      } catch (e) {
+        await logError(env, "domains/buy:check", e, {domain});
+        return json({error: "Registrar check failed: " + ((e && e.message) || e)}, 502, cors);
+      }
+      const registrable = !!(check && (check.registrable === true || check.available === true));
+      if (!registrable) {
+        const reason = (check && (check.reason || check.reason_text)) || "domain_unavailable";
+        return json({error: "This domain cannot be bought: " + reason, reason}, 409, cors);
+      }
+      let result = null;
+      try {
+        const r = await fetch("https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(accountId) + "/registrar/registrations", {
+          method: "POST", headers,
+          body: JSON.stringify({domain_name: domain, years, auto_renew: !!body.autoRenew})
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j || j.success === false) {
+          const msg = (j && j.errors && j.errors[0] && j.errors[0].message) || ("Registrar refused the order with status " + r.status);
+          const order = {domain, uid: verifiedUid, state: "failed", completed: false, error: msg, createdAt: nowIso(), updatedAt: nowIso()};
+          await env.SUBMISSIONS.put("order:" + domain, JSON.stringify(order));
+          await logError(env, "domains/buy:register", new Error(msg), {domain});
+          return json({error: msg, order}, 502, cors);
+        }
+        result = j.result || {};
+      } catch (e) {
+        const msg = "Registrar request failed: " + ((e && e.message) || e);
+        await env.SUBMISSIONS.put("order:" + domain, JSON.stringify({domain, uid: verifiedUid, state: "unknown", completed: false, error: msg, createdAt: nowIso(), updatedAt: nowIso()}));
+        await logError(env, "domains/buy:register", e, {domain});
+        return json({error: msg}, 502, cors);
+      }
+      const registration = (result.context && result.context.registration) || null;
+      const order = {domain, uid: verifiedUid, state: result.state || (result.completed ? "succeeded" : "pending"), completed: !!result.completed, registration, error: (result.error && (result.error.message || result.error.code)) || "", createdAt: nowIso(), updatedAt: nowIso()};
+      await env.SUBMISSIONS.put("order:" + domain, JSON.stringify(order));
+      return json({ok: order.state !== "failed", order}, 200, cors);
+    }
+
+    if (url.pathname === "/api/domains/order" && request.method === "GET") {
+      const domain = (url.searchParams.get("domain") || "").trim().toLowerCase().slice(0, 200);
+      if (!domain) return json({error: "domain is required"}, 400, cors);
+      if (!env || !env.SUBMISSIONS) return json({error: "storage unavailable"}, 503, cors);
+      const raw = await env.SUBMISSIONS.get("order:" + domain);
+      let order = null; try { order = raw ? JSON.parse(raw) : null; } catch {}
+      if (!order) return json({order: null}, 200, cors);
+      if (order.uid !== verifiedUid) return forbidden(cors);
+      // Ask the registrar for the current state while the order is still open.
+      if (!order.completed && order.state !== "failed") {
+        const token = (env.CF_API_TOKEN || env.CLOUDFLARE_API_TOKEN) || "";
+        const accountId = (env.CF_ACCOUNT_ID || env.CLOUDFLARE_ACCOUNT_ID) || "";
+        if (token && accountId) {
+          try {
+            const r = await fetch("https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(accountId) + "/registrar/registrations/" + encodeURIComponent(domain) + "/registration-status", {headers: {"Authorization": "Bearer " + token}});
+            const j = await r.json().catch(() => ({}));
+            if (r.ok && j && j.success !== false && j.result) {
+              const result = j.result;
+              order.state = result.state || order.state;
+              order.completed = !!result.completed;
+              order.registration = (result.context && result.context.registration) || order.registration;
+              order.updatedAt = nowIso();
+              await env.SUBMISSIONS.put("order:" + domain, JSON.stringify(order));
+            }
+          } catch {}
+        }
+      }
+      return json({order}, 200, cors);
+    }
+
+    // ---- Watch the live system (admins only) ----
+    if (url.pathname === "/api/admin/status" && request.method === "GET") {
+      if (!isAdmin(env, verifiedUid, verifiedEmail)) return json({error: "Admin access is required."}, 403, cors);
+      const out = {cron: {}, errors: [], cronFails: 0};
+      if (env && env.SUBMISSIONS) {
+        try {
+          const c = await env.SUBMISSIONS.list({prefix: "cronlast:"});
+          for (const k of (c.keys || [])) {
+            const raw = await env.SUBMISSIONS.get(k.name);
+            if (!raw) continue;
+            try { const j = JSON.parse(raw); out.cron[j.job || k.name] = j; if (j.ok === false) out.cronFails++; } catch {}
+          }
+        } catch {}
+        try {
+          const e = await env.SUBMISSIONS.list({prefix: "errlog:"});
+          const keys = (e.keys || []).map((k) => k.name).sort().reverse().slice(0, 30);
+          for (const k of keys) {
+            const raw = await env.SUBMISSIONS.get(k);
+            if (!raw) continue;
+            try { out.errors.push(JSON.parse(raw)); } catch {}
+          }
+        } catch {}
+      }
+      return json(out, 200, cors);
     }
 
     if (url.pathname === "/api/sites/publish" && request.method === "POST") {
@@ -745,19 +1620,29 @@ export default {
       if (!body.siteId || !body.domain) return json({error: "siteId and domain are required"}, 400, cors);
       const siteId = String(body.siteId).slice(0, 80);
       const domain = String(body.domain).slice(0, 200);
+      // Check the domain before claiming the site, so a refused call leaves no trace.
+      if (await domainOwnedByOther(env, domain, siteId, verifiedUid)) return json({error: "This domain is used by another user's site."}, 403, cors);
+      if (!(await checkSiteAccess(env, siteId, verifiedUid, "write", verifiedEmail))) return forbidden(cors);
       const html = typeof body.html === "string" ? body.html : "";
       const versionKey = "html:" + siteId + ":" + Date.now();
+      const name = String(body.name || "").slice(0, 120).trim();
       if (env && env.SUBMISSIONS) {
         try { if (html) { await env.SUBMISSIONS.put(versionKey, html); await env.SUBMISSIONS.put("html:" + siteId, html); } } catch {}
         try { await env.SUBMISSIONS.put("domain:" + domain, siteId); } catch {}
         try { await env.SUBMISSIONS.put("publish:" + siteId + ":" + Date.now(), JSON.stringify({siteId, domain, status: "published", ssl: "active", createdAt: new Date().toISOString(), versionKey})); } catch {}
+        let site = {siteId, name: name || siteId, createdAt: nowIso()};
+        try { const raw = await env.SUBMISSIONS.get("site:" + siteId); if (raw) site = JSON.parse(raw); } catch {}
+        site = {...site, siteId, name: name || site.name || siteId, updatedAt: nowIso()};
+        try { await env.SUBMISSIONS.put("site:" + siteId, JSON.stringify(site)); } catch {}
+        await purgeSiteCache(env, siteId);
       }
-      return json({ok: true, status: "published", ssl: "active", siteId, domain, message: "Published. The site is now served at " + domain + " (point its DNS CNAME at this Worker)."}, 200, cors);
+      return json({ok: true, status: "published", ssl: "active", siteId, domain, message: "Published. The site is now served at " + domain + " and /s/" + siteId + "."}, 200, cors);
     }
 
     if (url.pathname === "/api/sites/status" && request.method === "GET") {
       const siteId = (url.searchParams.get("siteId") || "").trim();
       if (!siteId) return json({error: "siteId is required"}, 400, cors);
+      if (!(await checkSiteRead(env, siteId, verifiedUid, verifiedEmail))) return forbidden(cors);
       if (!env || !env.SUBMISSIONS) return json({status: "unknown"}, 200, cors);
       const list = await env.SUBMISSIONS.list({prefix: "publish:" + siteId + ":"});
       const keys = list.keys || [];
@@ -806,8 +1691,9 @@ export default {
         bytes = arr;
       }
       if (bytes.length > 5 * 1024 * 1024) return json({error: "Image too large (max 5MB)"}, 413, cors);
-      const siteId = String(body.siteId || "site").slice(0, 60).replace(/[^a-z0-9_-]/gi, "");
-      const key = "img/" + (siteId || "site") + "/" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
+      const siteId = String(body.siteId || "site").slice(0, 60).replace(/[^a-z0-9_-]/gi, "") || "site";
+      if (!(await checkSiteAccess(env, siteId, verifiedUid, "write", verifiedEmail))) return forbidden(cors);
+      const key = "img/" + siteId + "/" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
       try { await env.IMAGES.put(key, bytes, {httpMetadata: {contentType}}); } catch (e) { return json({error: "Storage failed: " + (e && e.message)}, 500, cors); }
       const url = "/api/images/" + key;
       return json({ok: true, key, url}, 200, cors);
@@ -815,7 +1701,7 @@ export default {
 
     return json({error: "Not found"}, 404, cors);
   },
-  async scheduled(event, env, ctx) {
+  async _scheduled(event, env, ctx) {
     if (!env || !env.SUBMISSIONS) return;
     const cron = event && event.cron;
     // No cron means a direct call (for example in tests): run both jobs.
@@ -839,8 +1725,14 @@ export default {
         await env.SUBMISSIONS.put("publish:" + siteId + ":" + Date.now(), JSON.stringify({siteId, domain, status: "published", ssl: "active", createdAt: new Date().toISOString(), versionKey, scheduled: true}));
         await env.SUBMISSIONS.delete(k.name);
         await env.SUBMISSIONS.delete("schedulehtml:" + siteId);
+        await purgeSiteCache(env, siteId);
       }
-    } catch {}
+      await recordCron(env, "schedules", true, "");
+    } catch (e) {
+      await logError(env, "cron:schedules", e);
+      await recordCron(env, "schedules", false, (e && e.message) || String(e));
+      await sendAlert(env, "Webster cron failed: scheduled publishes", String((e && e.stack) || e));
+    }
     if (runUptime) try {
       const list = await env.SUBMISSIONS.list({prefix: "uptime:"});
       for (const k of (list.keys || [])) {
@@ -852,7 +1744,27 @@ export default {
         const rec = JSON.stringify({url, ok, status, ms: Date.now() - t0, checkedAt: new Date().toISOString()});
         await env.SUBMISSIONS.put("uptimeresult:" + k.name, rec, {expirationTtl: 2592000});
       }
-    } catch {}
+      await recordCron(env, "uptime", true, "");
+    } catch (e) {
+      await logError(env, "cron:uptime", e);
+      await recordCron(env, "uptime", false, (e && e.message) || String(e));
+      await sendAlert(env, "Webster cron failed: uptime checks", String((e && e.stack) || e));
+    }
+  },
+  async scheduled(event, env, ctx) {
+    try { await this._scheduled(event, env, ctx); }
+    catch (e) {
+      await logError(env, "scheduled", e);
+      await recordCron(env, "scheduler", false, (e && e.message) || String(e));
+      await sendAlert(env, "Webster cron failed", String((e && e.stack) || e));
+    }
+  },
+  async fetch(request, env) {
+    try { return await this._fetch(request, env); }
+    catch (e) {
+      await logError(env, "fetch", e, {url: String((request && request.url) || "")});
+      return json({error: "Internal error"}, 500, corsFor(request, env));
+    }
   },
 };
 

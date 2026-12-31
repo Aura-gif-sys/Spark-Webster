@@ -220,16 +220,19 @@ test('image upload rejects unsupported or oversized input', async () => {
 });
 
 
-async function makeAuthToken(kid = 'tk') {
+const testJwks = [];
+
+async function makeAuthToken(kid = 'tk', uid = 'tester') {
   const crypto = await import('node:crypto');
   const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
   const jwk = publicKey.export({ format: 'jwk' });
   jwk.kid = kid; jwk.alg = 'RS256'; jwk.use = 'sig';
+  testJwks.push(jwk);
   __resetFirebaseKeysForTests();
   const realFetch = globalThis.fetch;
   const mockFetch = async (url, ...rest) => {
     if (String(url).includes('securetoken@system.gserviceaccount.com')) {
-      return new Response(JSON.stringify({ keys: [jwk] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      return new Response(JSON.stringify({ keys: testJwks }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
     return realFetch(url, ...rest);
   };
@@ -237,7 +240,7 @@ async function makeAuthToken(kid = 'tk') {
   const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
   const now = Math.floor(Date.now() / 1000);
   const header = b64({ alg: 'RS256', typ: 'JWT', kid });
-  const payload = b64({ iss: 'https://securetoken.google.com/spark-webster', aud: 'spark-webster', sub: 'tester', iat: now - 10, exp: now + 3600 });
+  const payload = b64({ iss: 'https://securetoken.google.com/spark-webster', aud: 'spark-webster', sub: uid, iat: now - 10, exp: now + 3600 });
   const sig = crypto.sign('sha256', Buffer.from(header + '.' + payload), privateKey).toString('base64url');
   const token = header + '.' + payload + '.' + sig;
   return { token, restore: () => { globalThis.fetch = realFetch; }, jwk, privateKey };
@@ -598,6 +601,46 @@ test('schedule API validates input and stores the schedule', async () => {
     }), env);
     assert.equal(listed.status, 200);
     assert.equal((await listed.json()).schedule.domain, 'shop.example.com');
+
+    // A new schedule with no HTML must not reuse the old schedule HTML.
+    res = await call('POST', { siteId: 's', domain: 'shop.example.com', publishAt });
+    assert.equal(res.status, 200);
+    assert.equal(kv.store.has('schedulehtml:s'), false);
+
+    // Cancel removes the schedule and its HTML.
+    res = await worker.fetch(new Request('https://w.example/api/sites/schedule', {
+      method: 'DELETE', headers: corsHeaders({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }),
+      body: JSON.stringify({ siteId: 's' })
+    }), env);
+    assert.equal(res.status, 200);
+    assert.equal(kv.store.has('schedule:s'), false);
+    const after = await worker.fetch(new Request('https://w.example/api/sites/schedule?siteId=s', {
+      method: 'GET', headers: corsHeaders({ Authorization: 'Bearer ' + token })
+    }), env);
+    assert.equal((await after.json()).schedule, null);
+  } finally { restore(); }
+});
+
+test('cron does not reuse old schedule HTML for a schedule with no HTML', async () => {
+  const { token, restore } = await makeAuthToken('sc2');
+  const kv = makeMockKV();
+  const env = { ...ENV, SUBMISSIONS: kv };
+  try {
+    const call = (body) => worker.fetch(new Request('https://w.example/api/sites/schedule', {
+      method: 'POST', headers: corsHeaders({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }),
+      body: JSON.stringify(body)
+    }), env);
+    const soon = new Date(Date.now() - 1000).toISOString();
+    let res = await call({ siteId: 's', domain: 'shop.example.com', html: '<html>old scheduled</html>', publishAt: soon });
+    assert.equal(res.status, 200);
+    res = await call({ siteId: 's', domain: 'shop.example.com', publishAt: soon });
+    assert.equal(res.status, 200);
+    await kv.put('html:s', '<html>live</html>');
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async () => new Response(null, { status: 204 });
+    try { await worker.scheduled({ cron: '* * * * *' }, env, {}); } finally { globalThis.fetch = realFetch; }
+    assert.equal(await kv.get('html:s'), '<html>live</html>');
+    assert.equal(kv.store.has('schedule:s'), false);
   } finally { restore(); }
 });
 
@@ -653,4 +696,142 @@ test('every-minute cron runs schedules only and 6-hour cron runs uptime only', a
     assert.ok(b.kv.store.has('schedule:due'));
     assert.ok(b.kv.store.has('uptimeresult:uptime:u1'));
   } finally { globalThis.fetch = realFetch; }
+});
+
+// ---- Per-site ownership ----
+
+function makeSiteRequest(env) {
+  return (token, method, path, body) => worker.fetch(new Request('https://w.example' + path, {
+    method,
+    headers: corsHeaders({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }),
+    body: body ? JSON.stringify(body) : undefined
+  }), env);
+}
+
+test('ownership: a user cannot read or change another user\'s site records', async () => {
+  const a = await makeAuthToken('ownA', 'userA');
+  const b = await makeAuthToken('ownB', 'userB');
+  const kv = makeMockKV();
+  const env = { ...ENV, SUBMISSIONS: kv };
+  const req = makeSiteRequest(env);
+  try {
+    // A publishes site alpha and sets a redirect and a schedule.
+    let res = await req(a.token, 'POST', '/api/sites/publish', { siteId: 'alpha', domain: 'a.example.com', html: '<html>a</html>' });
+    assert.equal(res.status, 200);
+    res = await req(a.token, 'POST', '/api/redirects', { siteId: 'alpha', from: '/old', to: '/new' });
+    assert.equal(res.status, 200);
+    const publishAt = new Date(Date.now() + 3600000).toISOString();
+    res = await req(a.token, 'POST', '/api/sites/schedule', { siteId: 'alpha', domain: 'a.example.com', html: '<html>later</html>', publishAt });
+    assert.equal(res.status, 200);
+    res = await req(a.token, 'GET', '/api/sites/versions?siteId=alpha');
+    const versionId = (await res.json()).versions[0].id;
+    assert.ok(versionId.startsWith('publish:alpha:'));
+
+    // B is refused on every site record and nothing changes.
+    const blocked = [
+      ['GET', '/api/redirects?siteId=alpha'],
+      ['POST', '/api/redirects', { siteId: 'alpha', from: '/x', to: '/y' }],
+      ['DELETE', '/api/redirects', { siteId: 'alpha', from: '/old' }],
+      ['GET', '/api/sites/schedule?siteId=alpha'],
+      ['POST', '/api/sites/schedule', { siteId: 'alpha', domain: 'a.example.com', publishAt }],
+      ['DELETE', '/api/sites/schedule', { siteId: 'alpha' }],
+      ['POST', '/api/sites/publish', { siteId: 'alpha', domain: 'a.example.com', html: '<html>b</html>' }],
+      ['GET', '/api/sites/status?siteId=alpha'],
+      ['GET', '/api/sites/versions?siteId=alpha'],
+      ['GET', '/api/sites/version?version=' + encodeURIComponent(versionId)],
+      ['POST', '/api/sites/rollback', { siteId: 'alpha', version: versionId }],
+      ['GET', '/api/forms/list?siteId=alpha'],
+      ['GET', '/api/analytics/summary?siteId=alpha']
+    ];
+    for (const [method, path, body] of blocked) {
+      const r = await req(b.token, method, path, body);
+      assert.equal(r.status, 403, method + ' ' + path);
+    }
+    assert.equal(kv.store.get('html:alpha'), '<html>a</html>');
+    assert.equal(JSON.parse(kv.store.get('redirects:alpha')).length, 1);
+    assert.ok(kv.store.has('schedule:alpha'));
+    assert.ok(kv.store.has('schedulehtml:alpha'));
+
+    // A still has full access.
+    res = await req(a.token, 'GET', '/api/redirects?siteId=alpha');
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).redirects.length, 1);
+    res = await req(a.token, 'GET', '/api/sites/version?version=' + encodeURIComponent(versionId));
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).html, '<html>a</html>');
+    res = await req(a.token, 'GET', '/api/analytics/summary?siteId=alpha');
+    assert.equal(res.status, 200);
+  } finally { b.restore(); a.restore(); }
+});
+
+test('ownership: analytics summary needs a signed-in owner', async () => {
+  const kv = makeMockKV();
+  const env = { ...ENV, SUBMISSIONS: kv };
+  let res = await worker.fetch(new Request('https://w.example/api/analytics/summary?siteId=alpha', { method: 'GET', headers: corsHeaders() }), env);
+  assert.equal(res.status, 401);
+  // Public view tracking still works without a token.
+  res = await worker.fetch(new Request('https://w.example/api/analytics', {
+    method: 'POST', headers: corsHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ siteId: 'alpha' })
+  }), env);
+  assert.equal(res.status, 200);
+});
+
+test('ownership: first use claims an unowned site, later users are refused', async () => {
+  const a = await makeAuthToken('clA', 'userA');
+  const b = await makeAuthToken('clB', 'userB');
+  const kv = makeMockKV();
+  const env = { ...ENV, SUBMISSIONS: kv };
+  const req = makeSiteRequest(env);
+  // An old site with records but no owner yet.
+  await kv.put('redirects:legacy', JSON.stringify([{ from: '/a', to: '/b', code: 301 }]));
+  try {
+    let res = await req(a.token, 'GET', '/api/redirects?siteId=legacy');
+    assert.equal(res.status, 200);
+    assert.equal(kv.store.get('owner:site:legacy'), 'userA');
+    res = await req(b.token, 'GET', '/api/redirects?siteId=legacy');
+    assert.equal(res.status, 403);
+    res = await req(b.token, 'POST', '/api/redirects', { siteId: 'legacy', from: '/c', to: '/d' });
+    assert.equal(res.status, 403);
+    assert.equal(JSON.parse(kv.store.get('redirects:legacy')).length, 1);
+  } finally { b.restore(); a.restore(); }
+});
+
+test('ownership: another user cannot take over a domain, share, or version', async () => {
+  const a = await makeAuthToken('dmA', 'userA');
+  const b = await makeAuthToken('dmB', 'userB');
+  const kv = makeMockKV();
+  const env = { ...ENV, SUBMISSIONS: kv };
+  const req = makeSiteRequest(env);
+  try {
+    let res = await req(a.token, 'POST', '/api/sites/publish', { siteId: 'alpha', domain: 'a.example.com', html: '<html>a</html>' });
+    assert.equal(res.status, 200);
+    res = await req(a.token, 'POST', '/api/sites/publish', { siteId: 'beta', domain: 'b.example.com', html: '<html>b</html>' });
+    assert.equal(res.status, 200);
+    res = await req(a.token, 'GET', '/api/sites/versions?siteId=beta');
+    const betaVersion = (await res.json()).versions[0].id;
+
+    // B cannot use A's domain for its own site.
+    const publishAt = new Date(Date.now() + 3600000).toISOString();
+    res = await req(b.token, 'POST', '/api/sites/publish', { siteId: 'beta2', domain: 'a.example.com', html: '<html>x</html>' });
+    assert.equal(res.status, 403);
+    res = await req(b.token, 'POST', '/api/sites/schedule', { siteId: 'beta2', domain: 'a.example.com', publishAt });
+    assert.equal(res.status, 403);
+    assert.equal(kv.store.has('owner:site:beta2'), false);
+
+    // Rollback needs a version from the same site.
+    res = await req(a.token, 'POST', '/api/sites/rollback', { siteId: 'alpha', version: betaVersion });
+    assert.equal(res.status, 403);
+
+    // Shares are owned, but the public link still works.
+    res = await req(a.token, 'POST', '/api/share/create', { id: 'sharedemo', html: '<html>share</html>' });
+    assert.equal(res.status, 200);
+    res = await req(b.token, 'POST', '/api/share/create', { id: 'sharedemo', html: '<html>taken</html>' });
+    assert.equal(res.status, 403);
+    assert.equal(kv.store.get('share:sharedemo'), '<html>share</html>');
+    res = await worker.fetch(new Request('https://w.example/s/share_sharedemo', { method: 'GET', headers: corsHeaders() }), env);
+    assert.equal(res.status, 200);
+    assert.equal(await res.text(), '<html>share</html>');
+    res = await req(b.token, 'POST', '/api/share/create', { id: 'sharedemo2', html: '<html>b share</html>' });
+    assert.equal(res.status, 200);
+  } finally { b.restore(); a.restore(); }
 });

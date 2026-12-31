@@ -1491,6 +1491,13 @@
                                 <button onclick="window.spRenameSite()" class="sp-btn sp-btn-ghost !h-7">Rename</button>
                                 <button onclick="window.spDeleteSite()" class="sp-btn sp-btn-ghost !h-7">Delete</button>
                             </div>
+                            <div class="flex flex-wrap gap-2">
+                                <button onclick="window.spPages()" class="sp-btn sp-btn-ghost !h-7">Pages</button>
+                                <button onclick="window.spTeam()" class="sp-btn sp-btn-ghost !h-7">Team</button>
+                                <button onclick="window.spBackupSite()" class="sp-btn sp-btn-ghost !h-7">Backup</button>
+                                <button onclick="window.spRestoreSite()" class="sp-btn sp-btn-ghost !h-7">Restore</button>
+                                <button onclick="window.spSystemStatus()" class="sp-btn sp-btn-ghost !h-7">System status</button>
+                            </div>
                         </div>
 
                         <div class="bg-[#101012] p-4 sm:p-6 oneui-squircle-lg border border-zinc-800/80 shadow-sm space-y-3">
@@ -1639,6 +1646,7 @@
                                 <button onclick="window.spSharePreview()" class="sp-btn sp-btn-ghost !h-8" title="Create a shareable preview link">Share</button>
                                 <button onclick="window.spShowVersions()" class="sp-btn sp-btn-ghost !h-8" title="View publish history">History</button>
                                 <span id="publish-status" class="text-[10px] font-mono px-2 py-0.5 rounded-full border bg-zinc-900 text-zinc-400 border-zinc-800">Idle</span>
+                                <span id="autosave-status" class="text-[10px] font-mono px-2 py-0.5 rounded-full border bg-zinc-900 text-zinc-500 border-zinc-800" title="Draft autosave to the cloud">Draft: local</span>
                                 <button onclick="window.spUndo()" class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 text-[11px] font-medium px-3 h-8 rounded-full border border-zinc-800 transition-all" title="Undo last change">Undo</button>
                                 <button onclick="window.spRedo()" class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 text-[11px] font-medium px-3 h-8 rounded-full border border-zinc-800 transition-all" title="Redo">Redo</button>
                                 <button onclick="window.spRunA11yCheck()" class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 text-[11px] font-medium px-3 h-8 rounded-full border border-zinc-800 transition-all" title="Accessibility check">A11y</button>
@@ -2256,6 +2264,7 @@ function compileWebsitePreviewCanvas() {
 
     const statusEl = document.getElementById("workspace-status");
     if (statusEl) statusEl.innerText = "Preview is up to date.";
+    window.spAutosave?.();
 }
 
 function toggleCodeModal() {
@@ -2375,21 +2384,71 @@ window.SparkWebster = {
     return this.callCloudflare("/api/domains/search?query=" + encodeURIComponent(query));
   },
 
-  async connectDomain(domain) {
+  async connectDomain(domain, siteId) {
     return this.callCloudflare("/api/domains/connect", {
-      method: "POST", body: JSON.stringify({ domain })
+      method: "POST", body: JSON.stringify({ domain, siteId })
     });
   },
 
-  async publishSite(siteId, domain, html) {
+  async publishSite(siteId, domain, html, name) {
     return this.callCloudflare("/api/sites/publish", {
-      method: "POST", body: JSON.stringify({ siteId, domain, html })
+      method: "POST", body: JSON.stringify({ siteId, domain, html, name })
     });
+  },
+
+  async saveDraft(siteId, state) {
+    return this.callCloudflare("/api/sites/draft", { method: "POST", body: JSON.stringify({ siteId, state }) });
+  },
+
+  async loadDraft(siteId) {
+    return this.callCloudflare("/api/sites/draft?siteId=" + encodeURIComponent(siteId));
+  },
+
+  async renameSite(siteId, name) {
+    return this.callCloudflare("/api/sites/rename", { method: "POST", body: JSON.stringify({ siteId, name }) });
+  },
+
+  async abTest(siteId) {
+    return this.callCloudflare("/api/sites/ab?siteId=" + encodeURIComponent(siteId));
+  },
+
+  async teamList(siteId) {
+    return this.callCloudflare("/api/team?siteId=" + encodeURIComponent(siteId));
+  },
+
+  async pagesList(siteId) {
+    return this.callCloudflare("/api/pages?siteId=" + encodeURIComponent(siteId));
+  },
+
+  async backupSite(siteId) {
+    return this.callCloudflare("/api/sites/backup?siteId=" + encodeURIComponent(siteId));
+  },
+
+  async domainStatus(domain) {
+    return this.callCloudflare("/api/domains/status?domain=" + encodeURIComponent(domain));
+  },
+
+  async buyDomain(domain, years, confirm) {
+    return this.callCloudflare("/api/domains/buy", { method: "POST", body: JSON.stringify({ domain, years, confirm }) });
+  },
+
+  async domainOrder(domain) {
+    return this.callCloudflare("/api/domains/order?domain=" + encodeURIComponent(domain));
+  },
+
+  async systemStatus() {
+    return this.callCloudflare("/api/admin/status");
   },
 
   async scheduleSite(siteId, domain, html, publishAt) {
     return this.callCloudflare("/api/sites/schedule", {
       method: "POST", body: JSON.stringify({ siteId, domain, html, publishAt })
+    });
+  },
+
+  async cancelSchedule(siteId) {
+    return this.callCloudflare("/api/sites/schedule", {
+      method: "DELETE", body: JSON.stringify({ siteId })
     });
   },
 
@@ -2735,7 +2794,7 @@ document.addEventListener('DOMContentLoaded', function () {
         return '<div class="flex items-center justify-between p-3.5 oneui-squircle-sm" style="background:rgba(255,255,255,.03);border:1px solid var(--sp-line)">'
           + '<div class="min-w-0 pr-2"><span class="text-xs font-semibold text-zinc-100 truncate block">' + esc(rawName) + '</span>'
           + '<span class="block text-[10px] font-medium mt-0.5" style="color:' + (available ? '#34d399' : '#a1a1aa') + '">' + label + price + '</span></div>'
-          + '<button class="sp-btn sp-btn-sm" onclick="window.spUseDomain(\'' + safeName + '\')">Use this domain</button></div>';
+          + '<div class="flex gap-1"><button class="sp-btn sp-btn-sm sp-btn-ghost" onclick="window.spBuyDomain(\'' + safeName + '\')" title="Buy this domain through Cloudflare Registrar">Buy</button><button class="sp-btn sp-btn-sm" onclick="window.spUseDomain(\'' + safeName + '\')">Use this domain</button></div></div>';
       }).join('');
     } catch (err) {
       results.innerHTML = '<div class="sp-notice">' + esc(err?.message || 'The Worker request failed.') + '</div>';
@@ -2770,13 +2829,13 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!window.SparkFirebase?.auth?.currentUser) { toast?.('Sign in first', 'Publishing needs a signed-in user.', 'error'); return false; }
     if (!bridge?.cloudflare?.workerUrl) { toast?.('Worker URL missing', 'Save your Cloudflare Worker URL in Domain Gateway first.', 'error'); window.switchWorkspaceView('domain'); return false; }
     if (!domain || domain === 'None mapped') { toast?.('No domain chosen', 'Check and pick a domain in Domain Gateway first.', 'error'); window.switchWorkspaceView('domain'); return false; }
-    const siteId = String(websiteState?.brandName || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'site';
+    const siteId = (window.spSiteId ? window.spSiteId() : 'site');
     const html = (typeof generateWebsiteRawHtmlString === 'function') ? generateWebsiteRawHtmlString() : '';
     const btn = $('builder-publish-btn');
     const label = btn ? btn.textContent : 'Publish';
     if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
     try {
-      const result = await bridge.publishSite(siteId, domain, html);
+      const result = await bridge.publishSite(siteId, domain, html, websiteState?.brandName || siteId);
       toast?.('Publish request sent', result?.message || 'The Worker accepted the publish request.', 'success');
       return true;
     } catch (err) {
@@ -2969,7 +3028,7 @@ a{color:inherit}
       + parts.join('\n') + '\n'
       + '<script src="https://cdn.jsdelivr.net/npm/lenis@1/dist/lenis.min.js"><\/script>\n'
       + '<script>' + runtime + '<\/script>\n'
-      + '<script>(function(){try{var sid=' + JSON.stringify(String(state.brandName || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-')) + ';var k="webster_pv";var n=parseInt(localStorage.getItem(k)||"0",10)+1;localStorage.setItem(k,String(n));if(window.navigator&&navigator.sendBeacon){navigator.sendBeacon("/api/analytics",JSON.stringify({siteId:sid}));}document.addEventListener("click",function(e){var t=e.target&&e.target.closest&&e.target.closest(".btn");if(t&&window.navigator&&navigator.sendBeacon){navigator.sendBeacon("/api/analytics",JSON.stringify({siteId:sid,event:"click"}));}});}catch(e){}})();<\/script>\n'
+      + '<script>(function(){try{var sid=' + JSON.stringify(window.spSiteId ? window.spSiteId() : String(state.brandName || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-')) + ';var k="webster_pv";var n=parseInt(localStorage.getItem(k)||"0",10)+1;localStorage.setItem(k,String(n));if(window.navigator&&navigator.sendBeacon){navigator.sendBeacon("/api/analytics",JSON.stringify({siteId:sid}));}document.addEventListener("click",function(e){var t=e.target&&e.target.closest&&e.target.closest(".btn");if(t&&window.navigator&&navigator.sendBeacon){navigator.sendBeacon("/api/analytics",JSON.stringify({siteId:sid,event:"click"}));}});}catch(e){}})();<\/script>\n'
 
       + '</body>\n</html>';
   };
@@ -3120,7 +3179,7 @@ a{color:inherit}
     const store = window.SparkFirestore, user = window.SparkFirebase?.auth?.currentUser;
     if (!user || !store) { window.showCustomToastSystem?.('Sign in first', 'Saving needs a signed-in user.', 'error'); return; }
     try {
-      const siteId = String(websiteState?.brandName || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'site';
+      const siteId = (window.spSiteId ? window.spSiteId() : 'site');
       const data = { ownerId: user.uid, siteId, brandName: websiteState.brandName, state: JSON.stringify(websiteState), updatedAt: store.serverTimestamp() };
       // upsert by siteId+owner: try update existing, else add
       const q = store.query(store.collection(store.db, 'sites'), store.where('ownerId', '==', user.uid), store.where('siteId', '==', siteId), store.limit(1));
@@ -3260,10 +3319,11 @@ a{color:inherit}
   window.publishCurrentWebsite = async function () {
     window.spPublishStatus?.('Sending publish request...', 'info');
     try {
-      const ok = await _origPublish();
-      if (ok === false) window.spPublishStatus?.('Publish failed', 'err');
-      else window.spPublishStatus?.('Publish request accepted. SSL will provision on the edge.', 'ok');
-    } catch (e) { window.spPublishStatus?.(e?.message || 'Publish failed', 'err'); }
+      const ok = await _origPublish.apply(this, arguments);
+      if (ok === false) { window.spPublishStatus?.('Publish failed', 'err'); return false; }
+      window.spPublishStatus?.('Publish request accepted. SSL will provision on the edge.', 'ok');
+      return ok === undefined ? true : ok;
+    } catch (e) { window.spPublishStatus?.(e?.message || 'Publish failed', 'err'); return false; }
   };
 
   /* ---------- 10e. Undo / redo history ---------- */
@@ -3505,7 +3565,7 @@ a{color:inherit}
         const esc = (v) => window.sparkEsc ? window.sparkEsc(v) : v;
         const block = '<section class="section" id="contact"><div class="wrap"><div class="kicker" data-reveal>Contact</div>'
           + '<h2 class="section-title" data-reveal data-field="title">' + esc(d.title || 'Get in touch') + '</h2>'
-          + '<form onsubmit="event.preventDefault();fetch(\'' + (window.SparkWebster?.cloudflare?.workerUrl || '') + '/api/forms/submit\',{method:\'POST\',headers:{\'Content-Type\':\'application/json\'},body:JSON.stringify({siteId:' + JSON.stringify(String(websiteState.brandName||'site').toLowerCase().replace(/[^a-z0-9]+/g,'-')) + ',name:this.name.value,email:this.email.value,message:this.message.value})}).then(()=>{try{navigator.sendBeacon(\'/api/analytics\',JSON.stringify({siteId:' + JSON.stringify(String(websiteState.brandName||'site').toLowerCase().replace(/[^a-z0-9]+/g,'-')) + ',event:\'submit\'}));}catch(e){};alert(\'Sent!\');}).catch(()=>alert(\'Failed\'));" style="max-width:520px;display:grid;gap:12px">'
+          + '<form onsubmit="event.preventDefault();fetch(\'' + (window.SparkWebster?.cloudflare?.workerUrl || '') + '/api/forms/submit\',{method:\'POST\',headers:{\'Content-Type\':\'application/json\'},body:JSON.stringify({siteId:' + JSON.stringify(window.spSiteId ? window.spSiteId() : String(websiteState.brandName||'site').toLowerCase().replace(/[^a-z0-9]+/g,'-')) + ',name:this.name.value,email:this.email.value,message:this.message.value})}).then(()=>{try{navigator.sendBeacon(\'/api/analytics\',JSON.stringify({siteId:' + JSON.stringify(window.spSiteId ? window.spSiteId() : String(websiteState.brandName||'site').toLowerCase().replace(/[^a-z0-9]+/g,'-')) + ',event:\'submit\'}));}catch(e){};alert(\'Sent!\');}).catch(()=>alert(\'Failed\'));" style="max-width:520px;display:grid;gap:12px">'
           + '<input name="name" placeholder="Name" required style="padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)">'
           + '<input name="email" type="email" placeholder="Email" required style="padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)">'
           + '<textarea name="message" placeholder="Message" rows="4" style="padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)"></textarea>'
@@ -3531,7 +3591,7 @@ a{color:inherit}
     const bridge = window.SparkWebster;
     const el = document.getElementById('submissions-list');
     if (!el) return;
-    const siteId = String(websiteState?.brandName || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const siteId = (window.spSiteId ? window.spSiteId() : 'site');
     try {
       const res = await bridge.callCloudflare('/api/forms/list?siteId=' + encodeURIComponent(siteId));
       const list = Array.isArray(res.submissions) ? res.submissions : [];
@@ -3590,7 +3650,7 @@ a{color:inherit}
   window.spShowVersions = async function () {
     const bridge = window.SparkWebster;
     if (!bridge) return;
-    const siteId = String(websiteState?.brandName || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const siteId = (window.spSiteId ? window.spSiteId() : 'site');
     try {
       const res = await bridge.callCloudflare('/api/sites/versions?siteId=' + encodeURIComponent(siteId));
       const versions = (res && res.versions) ? res.versions : [];
@@ -3633,7 +3693,7 @@ a{color:inherit}
   window.spLoadAnalytics = async function () {
     const el = document.getElementById('analytics-list'); if (!el) return;
     const bridge = window.SparkWebster;
-    const siteId = String(websiteState?.brandName || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const siteId = (window.spSiteId ? window.spSiteId() : 'site');
     try {
       const res = await bridge.callCloudflare('/api/analytics/summary?siteId=' + encodeURIComponent(siteId));
       const v = res?.views || 0, sub = res?.submissions || 0, ev = res?.events || 0;
@@ -3979,17 +4039,26 @@ a{color:inherit}
     const toast = window.showCustomToastSystem;
     if (!window.SparkFirebase?.auth?.currentUser) { toast?.('Sign in first', 'Scheduling needs a signed-in user.', 'error'); return; }
     if (!bridge?.cloudflare?.workerUrl) { toast?.('Worker URL missing', 'Save your Cloudflare Worker URL in Domain Gateway first.', 'error'); return; }
+    const siteId = (window.spSiteId ? window.spSiteId() : 'site');
+    let pending = null;
+    try {
+      const got = await bridge.callCloudflare('/api/sites/schedule?siteId=' + encodeURIComponent(siteId));
+      pending = got.schedule || null;
+    } catch (e) { toast?.('Schedule failed', e?.message || 'Could not load the pending schedule.', 'error'); return; }
+    const promptText = pending
+      ? 'Pending publish at ' + new Date(pending.publishAt).toLocaleString() + '.\nType "cancel" to cancel it, or enter new minutes (0 = now):'
+      : 'Publish in how many minutes? (0 = now)';
+    const when = prompt(promptText, '5');
+    if (when === null) return;
+    if (String(when).trim().toLowerCase() === 'cancel') { await window.spCancelSchedule(); return; }
     const domain = ($('user-domain-display')?.textContent || '').trim();
     if (!domain || domain === 'None mapped') { toast?.('No domain chosen', 'Check and pick a domain in Domain Gateway first.', 'error'); return; }
-    const when = prompt('Publish in how many minutes? (0 = now)', '5');
-    if (when === null) return;
     const mins = parseInt(when, 10);
     if (isNaN(mins) || mins < 0) { toast?.('Invalid', 'Enter a number of minutes.', 'error'); return; }
-    const siteId = String(websiteState?.brandName || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'site';
     const html = (typeof generateWebsiteRawHtmlString === 'function') ? generateWebsiteRawHtmlString() : '';
     if (mins === 0) {
       try {
-        const result = await bridge.publishSite(siteId, domain, html);
+        const result = await bridge.publishSite(siteId, domain, html, websiteState?.brandName || siteId);
         await window.spMarkPublished?.();
         toast?.('Published', result?.message || 'The Worker published the site.', 'success');
       } catch (e) { toast?.('Publish failed', e?.message || 'The Worker did not accept the request.', 'error'); }
@@ -4002,10 +4071,24 @@ a{color:inherit}
     } catch (e) { toast?.('Schedule failed', e?.message || 'The Worker did not accept the schedule.', 'error'); }
   };
 
+  window.spCancelSchedule = async function () {
+    const bridge = window.SparkWebster;
+    const toast = window.showCustomToastSystem;
+    if (!window.SparkFirebase?.auth?.currentUser) { toast?.('Sign in first', 'Canceling a schedule needs a signed-in user.', 'error'); return; }
+    if (!bridge?.cloudflare?.workerUrl) { toast?.('Worker URL missing', 'Save your Cloudflare Worker URL in Domain Gateway first.', 'error'); return; }
+    const siteId = (window.spSiteId ? window.spSiteId() : 'site');
+    try {
+      const got = await bridge.callCloudflare('/api/sites/schedule?siteId=' + encodeURIComponent(siteId));
+      if (!got.schedule) { toast?.('No schedule', 'This site has no pending publish.', 'info'); return; }
+      await bridge.cancelSchedule(siteId);
+      toast?.('Schedule canceled', 'The Worker will not publish this site.', 'success');
+    } catch (e) { toast?.('Cancel failed', e?.message || 'The Worker did not cancel the schedule.', 'error'); }
+  };
+
   window.spRedirects = async function () {
     const bridge = window.SparkWebster;
     if (!bridge || typeof bridge.callCloudflare !== 'function') { window.showCustomToastSystem?.('Sign in', 'Sign in and connect a Worker first.', 'error'); return; }
-    const siteId = String(websiteState?.brandName || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'site';
+    const siteId = (window.spSiteId ? window.spSiteId() : 'site');
     let list = [];
     try {
       const got = await bridge.callCloudflare('/api/redirects?siteId=' + encodeURIComponent(siteId));
@@ -4107,12 +4190,23 @@ a{color:inherit}
       ['Export React', () => window.spExportReact?.()],
       ['Export ZIP', () => window.spExportZip?.()],
       ['Schedule publish', () => window.spSchedulePublish?.()],
+      ['Cancel scheduled publish', () => window.spCancelSchedule?.()],
       ['Redirects', () => window.spRedirects?.()],
       ['Lighthouse', () => window.spLighthouse?.()],
       ['A/B test', () => window.spABTest?.()],
       ['Language', () => window.spI18n?.()],
       ['Uptime check', () => window.spUptime?.()],
-      ['Invite teammate', () => window.spTeamInvite?.()]
+      ['Invite teammate', () => window.spTeamInvite?.()],
+      ['Team', () => window.spTeam?.()],
+      ['Pages', () => window.spPages?.()],
+      ['Backup site', () => window.spBackupSite?.()],
+      ['Restore site', () => window.spRestoreSite?.()],
+      ['Buy domain', () => window.spBuyDomain?.()],
+      ['Domain status', () => window.spDomainStatus?.()],
+      ['Domain order', () => window.spDomainOrder?.()],
+      ['Site id', () => window.spSiteInfo?.()],
+      ['System status', () => window.spSystemStatus?.()],
+      ['Pre-publish checklist', () => window.spPrePublishChecklist?.().then((ok) => window.showCustomToastSystem?.('Checklist', ok ? 'You can publish.' : 'Fix the items, then publish again.', ok ? 'success' : 'info'))]
     ];
     const pick = prompt('Command palette:\n' + cmds.map((c, i) => (i + 1) + '. ' + c[0]).join('\n') + '\n\nEnter number:');
     const idx = parseInt(pick, 10) - 1;
@@ -4130,7 +4224,7 @@ a{color:inherit}
     const store = window.SparkFirestore, user = window.SparkFirebase?.auth?.currentUser;
     if (!user || !store) { window.showCustomToastSystem?.('Sign in first', '', 'error'); return; }
     try {
-      const siteId = String(websiteState?.brandName || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      const siteId = (window.spSiteId ? window.spSiteId() : 'site');
       const q = store.query(store.collection(store.db, 'sites'), store.where('ownerId', '==', user.uid), store.where('siteId', '==', siteId), store.limit(1));
       const snap = await store.getDocs(q);
       if (snap.empty) { await store.addDoc(store.collection(store.db, 'sites'), { ownerId: user.uid, siteId, state: JSON.stringify(websiteState), published: true, publishedAt: store.serverTimestamp() }); }
@@ -4164,6 +4258,473 @@ a{color:inherit}
       spBootPct.textContent = String(spBootVal).padStart(2, '0') + '%';
       if (spBootVal >= 100) window.clearInterval(spBootTimer);
     }, 85);
+  }
+});
+</script>
+
+<script>
+/* ============ Webster follow-ups: stable ids, autosave, checklist, pages, A/B, team, forms inbox, backup, domains, system status ============ */
+document.addEventListener('DOMContentLoaded', function () {
+  'use strict';
+  const toast = (title, msg, type) => window.showCustomToastSystem?.(title, msg || '', type || 'info');
+  const esc = (v) => window.sparkEsc ? window.sparkEsc(v) : String(v == null ? '' : v);
+  const slug = (s) => String(s || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'site';
+
+  /* ---------- 2. Stable site id: the id never follows a rename ---------- */
+  window.spSiteId = function () {
+    if (!websiteState.siteId) websiteState.siteId = slug(websiteState.brandName);
+    return websiteState.siteId;
+  };
+  window.spSiteId();
+  window.spSiteInfo = function () {
+    toast('Current site', 'Site id: ' + window.spSiteId() + ' · Name: ' + (websiteState.brandName || '') + '. A rename keeps the id.', 'info');
+  };
+  window.spRenameSite = async function () {
+    const input = document.getElementById('site-rename-input');
+    const name = (input?.value || '').trim();
+    if (!name) { toast('Rename', 'Type a new name first.', 'info'); return; }
+    const siteId = window.spSiteId();
+    try {
+      const bridge = window.SparkWebster;
+      if (bridge?.cloudflare?.workerUrl && window.SparkFirebase?.auth?.currentUser) {
+        await bridge.callCloudflare('/api/sites/rename', { method: 'POST', body: JSON.stringify({ siteId, name }) });
+      }
+      websiteState.brandName = name;
+      renderActiveComponentManagerStack(); compileWebsitePreviewCanvas();
+      const store = window.SparkFirestore, user = window.SparkFirebase?.auth?.currentUser;
+      if (user && store) {
+        try {
+          const q = store.query(store.collection(store.db, 'sites'), store.where('ownerId', '==', user.uid), store.where('siteId', '==', siteId), store.limit(1));
+          const snap = await store.getDocs(q);
+          if (!snap.empty) await store.updateDoc(snap.docs[0].ref, { name, updatedAt: store.serverTimestamp() });
+        } catch (e) {}
+      }
+      if (input) input.value = '';
+      toast('Renamed', 'The site id stays ' + siteId + '. The live site, redirects and schedule keep working.', 'success');
+    } catch (e) { toast('Rename failed', e?.message || '', 'error'); }
+  };
+
+  /* Final HTML wrapper: A/B form field and the one-click alt text fix ---------- */
+  const genBefore = window.generateWebsiteRawHtmlString;
+  if (typeof genBefore === 'function') {
+    window.generateWebsiteRawHtmlString = function () {
+      let html = genBefore.apply(this, arguments);
+      if (typeof html === 'string') {
+        const abInject = "message:this.message.value,ab:(document.cookie.match(/wb_ab_[^=;]+=([^;]+)/)||[])[1]||''})";
+        html = html.replace('message:this.message.value})', abInject);
+        if (websiteState.autoAlt) {
+          const alt = esc(websiteState.brandName || 'Website') + ' image';
+          html = html.replace(/<img ([^>]*?)alt=""([^>]*)>/g, '<img $1alt="' + alt + '"$2>');
+        }
+      }
+      return html;
+    };
+  }
+
+  /* ---------- 4. Autosave drafts to the cloud, restore on load or another device ---------- */
+  let autosaveTimer = null, autosaveBusy = false, autosaveAgain = false;
+  function autosaveBadge(text, color) {
+    const el = document.getElementById('autosave-status');
+    if (!el) return;
+    el.textContent = text;
+    el.style.color = color || '';
+  }
+  window.spAutosave = function () {
+    if (!websiteState || !window.SparkFirebase?.auth?.currentUser) return;
+    clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(async () => {
+      const bridge = window.SparkWebster;
+      if (!bridge?.cloudflare?.workerUrl) return;
+      if (autosaveBusy) { autosaveAgain = true; return; }
+      autosaveBusy = true;
+      autosaveBadge('Saving...', '#a1a1aa');
+      try {
+        const res = await bridge.saveDraft(window.spSiteId(), JSON.stringify(websiteState));
+        autosaveBadge('Draft saved ' + new Date(res.savedAt || Date.now()).toLocaleTimeString(), '#34d399');
+      } catch (e) { autosaveBadge('Draft not saved', '#fb7185'); }
+      autosaveBusy = false;
+      if (autosaveAgain) { autosaveAgain = false; window.spAutosave(); }
+    }, 1500);
+  };
+  window.spRestoreDraft = async function () {
+    const user = window.SparkFirebase?.auth?.currentUser;
+    const bridge = window.SparkWebster;
+    if (!user || !bridge?.cloudflare?.workerUrl || window.__spDraftRestored) return false;
+    const siteId = window.spSiteId();
+    try {
+      const res = await bridge.loadDraft(siteId);
+      if (!res.draft || !res.draft.state || window.__spDraftRestored) return false;
+      const st = JSON.parse(res.draft.state);
+      if (!st || !Array.isArray(st.sections)) return false;
+      window.__spDraftRestored = true;
+      window.spSnapshot?.();
+      Object.keys(websiteState).forEach((k) => delete websiteState[k]);
+      Object.assign(websiteState, st);
+      websiteState.siteId = siteId;
+      renderActiveComponentManagerStack(); compileWebsitePreviewCanvas();
+      autosaveBadge('Draft restored ' + new Date(res.draft.savedAt || Date.now()).toLocaleTimeString(), '#34d399');
+      toast('Draft restored', 'Your cloud draft was loaded.', 'success');
+      return true;
+    } catch (e) { return false; }
+  };
+
+  /* ---------- 5. Pre-publish checklist ---------- */
+  window.spPrePublishChecklist = function () {
+    return new Promise((resolve) => {
+      const html = (typeof generateWebsiteRawHtmlString === 'function') ? generateWebsiteRawHtmlString() : '';
+      const seo = websiteState.seo || {};
+      const issues = [];
+      if (!String(seo.title || websiteState.brandName || '').trim()) issues.push({ id: 'title', text: 'The page has no title.', fix: 'Add a title' });
+      if (!String(seo.description || websiteState.subheadline || '').trim()) issues.push({ id: 'desc', text: 'The page has no meta description.', fix: 'Add a description' });
+      const noAlt = (html.match(/<img (?![^>]*alt="[^"]+")[^>]*>/g) || []).length;
+      if (noAlt > 0) issues.push({ id: 'alt', text: noAlt + ' image(s) have empty alt text.', fix: 'Fill alt text' });
+      if (html.length > 400000) issues.push({ id: 'size', text: 'The page is large (' + Math.round(html.length / 1024) + ' KB). It may load slowly on mobile.' });
+      if (!(websiteState.sections || []).some((s) => s.visible)) issues.push({ id: 'empty', text: 'All sections are hidden. Visitors will see a blank page.' });
+      if (!issues.length) { resolve(true); return; }
+
+      const overlay = document.createElement('div');
+      overlay.id = 'sp-checklist';
+      overlay.style.cssText = 'position:fixed;inset:0;z-index:99998;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px';
+      const fixable = issues.filter((i) => i.fix);
+      overlay.innerHTML = '<div role="dialog" aria-modal="true" aria-label="Before you publish" style="background:#101012;color:#fff;border:1px solid #27272a;border-radius:16px;max-width:460px;width:100%;padding:20px;font:13px/1.5 sans-serif">'
+        + '<h2 style="margin:0 0 8px;font-size:16px">Before you publish</h2>'
+        + '<ul style="margin:0 0 14px;padding-left:18px">' + issues.map((i) => '<li>' + esc(i.text) + '</li>').join('') + '</ul>'
+        + '<div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end">'
+        + (fixable.length ? '<button data-a="fix" style="background:#27272a;color:#e4e4e7;border:0;border-radius:8px;padding:8px 12px;cursor:pointer">Fix ' + fixable.length + ' item(s) and re-check</button>' : '')
+        + '<button data-a="cancel" style="background:transparent;color:#a1a1aa;border:1px solid #27272a;border-radius:8px;padding:8px 12px;cursor:pointer">Cancel</button>'
+        + '<button data-a="go" style="background:#4f46e5;color:#fff;border:0;border-radius:8px;padding:8px 12px;cursor:pointer">Go live anyway</button>'
+        + '</div></div>';
+      const done = (value) => { document.removeEventListener('keydown', onKey); overlay.remove(); resolve(value); };
+      const onKey = (e) => { if (e.key === 'Escape') done(false); };
+      document.addEventListener('keydown', onKey);
+      overlay.addEventListener('click', (e) => {
+        if (e.target === overlay) { done(false); return; }
+        const a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
+        if (!a) return;
+        if (a === 'go') { done(true); return; }
+        if (a === 'cancel') { done(false); return; }
+        if (a === 'fix') {
+          const seoNext = { ...(websiteState.seo || {}) };
+          if (fixable.some((i) => i.id === 'title')) seoNext.title = websiteState.brandName || 'My site';
+          if (fixable.some((i) => i.id === 'desc')) seoNext.description = websiteState.subheadline || websiteState.tagline || websiteState.brandName || 'Welcome to my site.';
+          websiteState.seo = seoNext;
+          if (fixable.some((i) => i.id === 'alt')) websiteState.autoAlt = true;
+          if (fixable.some((i) => i.id === 'empty')) (websiteState.sections || []).forEach((s) => { s.visible = true; });
+          renderActiveComponentManagerStack(); compileWebsitePreviewCanvas();
+          done(false);
+          toast('Checklist fixes applied', 'Press Publish again, or press Publish and then Go live anyway.', 'success');
+        }
+      });
+      document.body.appendChild(overlay);
+    });
+  };
+  const publishBefore = window.publishCurrentWebsite;
+  window.publishCurrentWebsite = async function () {
+    // Check the sign-in, Worker and domain first. The checklist is the last gate before a publish.
+    const user = window.SparkFirebase?.auth?.currentUser;
+    const bridge = window.SparkWebster;
+    const domain = (document.getElementById('user-domain-display')?.textContent || '').trim();
+    if (user && bridge?.cloudflare?.workerUrl && domain && domain !== 'None mapped') {
+      let allows = false;
+      try { allows = await window.spPrePublishChecklist(); } catch (e) { allows = true; }
+      if (!allows) { window.spPublishStatus?.('Publish canceled', 'err'); return false; }
+    }
+    try {
+      const out = await publishBefore.apply(this, arguments);
+      if (out !== false) window.spAutosave?.();
+      return out;
+    } catch (e) { window.spPublishStatus?.(e?.message || 'Publish failed', 'err'); return false; }
+  };
+
+  /* ---------- 10. Forms inbox: delivery status, resend, spam folder ---------- */
+  let formsFolder = 'inbox';
+  window.spFormsFolder = function (folder) { formsFolder = folder || 'inbox'; window.spLoadSubmissions(); };
+  window.spLoadSubmissions = async function () {
+    const bridge = window.SparkWebster;
+    const el = document.getElementById('submissions-list');
+    if (!el) return;
+    if (!window.SparkFirebase?.auth?.currentUser) { el.textContent = 'Sign in first.'; return; }
+    const siteId = window.spSiteId();
+    try {
+      const res = await bridge.callCloudflare('/api/forms/list?siteId=' + encodeURIComponent(siteId) + '&folder=' + encodeURIComponent(formsFolder));
+      const list = Array.isArray(res.submissions) ? res.submissions : [];
+      const tab = (f, label) => '<button class="sp-btn sp-btn-sm sp-btn-ghost !h-7" onclick="window.spFormsFolder(\'' + f + '\')"' + (formsFolder === f ? ' style="border-color:#6366f1;color:#c7d2fe"' : '') + '>' + label + '</button>';
+      const head = '<div style="display:flex;gap:4px;margin-bottom:4px">' + tab('inbox', 'Inbox') + tab('spam', 'Spam') + '</div>';
+      if (!list.length) { el.innerHTML = head + '<div>No ' + (formsFolder === 'spam' ? 'spam' : 'submissions') + ' yet.</div>'; return; }
+      const badge = (d) => {
+        const map = { sent: ['Sent', '#34d399'], failed: ['Failed to send', '#fb7185'], none: ['Not sent (no email or webhook set)', '#a1a1aa'], pending: ['Pending', '#fbbf24'] };
+        const x = map[d] || map.none;
+        return '<span style="color:' + x[1] + ';font-weight:600">' + x[0] + '</span>';
+      };
+      el.innerHTML = head + list.map((s) => '<div class="p-2 rounded-lg bg-zinc-950/60 border border-zinc-800"><div class="text-zinc-200 font-medium">' + esc(s.name || 'Anonymous') + ' <span class="text-zinc-500">&lt;' + esc(s.email) + '&gt;</span> <span class="text-[10px]">' + badge(s.delivery) + '</span></div><div class="text-zinc-400 mt-1">' + esc(s.message) + '</div><div class="text-[9px] text-zinc-600 mt-1">' + esc(s.createdAt || '') + (s.ab ? ' · variant ' + esc(s.ab) : '') + (s.deliveryError ? ' · ' + esc(s.deliveryError) : '') + '</div><div style="display:flex;gap:4px;margin-top:4px">'
+        + '<button class="sp-btn sp-btn-ghost !h-6 !text-[10px]" onclick="window.spFormAction(\'resend\',' + esc(JSON.stringify(String(s.key || ''))) + ')">Resend</button>'
+        + (s.spam ? '<button class="sp-btn sp-btn-ghost !h-6 !text-[10px]" onclick="window.spFormAction(\'unspam\',' + esc(JSON.stringify(String(s.key || ''))) + ')">Not spam</button>' : '<button class="sp-btn sp-btn-ghost !h-6 !text-[10px]" onclick="window.spFormAction(\'spam\',' + esc(JSON.stringify(String(s.key || ''))) + ')">Spam</button>')
+        + '<button class="sp-btn sp-btn-ghost !h-6 !text-[10px]" onclick="window.spFormAction(\'delete\',' + esc(JSON.stringify(String(s.key || ''))) + ')">Delete</button>'
+        + '</div></div>').join('');
+    } catch (e) { el.textContent = e?.message || 'Failed to load.'; }
+  };
+  window.spFormAction = async function (action, key) {
+    const bridge = window.SparkWebster;
+    const siteId = window.spSiteId();
+    try {
+      let res = {};
+      if (action === 'resend') res = await bridge.callCloudflare('/api/forms/resend', { method: 'POST', body: JSON.stringify({ siteId, key }) });
+      else if (action === 'spam' || action === 'unspam') res = await bridge.callCloudflare('/api/forms/spam', { method: 'POST', body: JSON.stringify({ siteId, key, spam: action === 'spam' }) });
+      else if (action === 'delete') res = await bridge.callCloudflare('/api/forms', { method: 'DELETE', body: JSON.stringify({ siteId, key }) });
+      const msg = action === 'resend' ? (res.message || 'Done.') : action === 'delete' ? 'Submission deleted.' : action === 'spam' ? 'Moved to spam.' : action === 'unspam' ? 'Moved to inbox.' : 'Done.';
+      toast(action === 'resend' ? 'Resend' : 'Forms inbox', msg, action === 'resend' && (res.delivery === 'failed' || res.delivery === 'none') ? 'error' : 'success');
+      window.spLoadSubmissions();
+    } catch (e) { toast('Forms inbox', e?.message || 'Failed.', 'error'); }
+  };
+
+  /* ---------- 12. Multi-page sites ---------- */
+  window.spPages = async function () {
+    const bridge = window.SparkWebster;
+    if (!window.SparkFirebase?.auth?.currentUser) { toast('Sign in', 'Pages need a signed-in user.', 'error'); return; }
+    const siteId = window.spSiteId();
+    let pages = [];
+    try { pages = (await bridge.callCloudflare('/api/pages?siteId=' + encodeURIComponent(siteId))).pages || []; }
+    catch (e) { toast('Pages', e?.message || 'Could not load pages.', 'error'); return; }
+    const action = prompt('Pages for ' + siteId + ' (' + pages.length + '):\n' + (pages.map((p, i) => (i + 1) + '. ' + p.path + ' — ' + (p.title || '')).join('\n') || '(none)') + '\n\nType "add" to add a page, or "del N" to delete one:', '');
+    if (!action) return;
+    if (action.trim() === 'add') {
+      const path = prompt('Page path (for example /about):', '/about');
+      if (!path) return;
+      const title = prompt('Page title:', '') || path;
+      const base = generateWebsiteRawHtmlString();
+      const safe = esc(title);
+      const pageHtml = base.replace(/<title>[^<]*<\/title>/i, '<title>' + safe + '</title>').replace(/(<h1[^>]*>)[\s\S]*?(<\/h1>)/i, '$1' + safe + '$2');
+      try {
+        const res = await bridge.callCloudflare('/api/pages', { method: 'POST', body: JSON.stringify({ siteId, path, title, html: pageHtml }) });
+        toast('Page saved', 'The page is served at /s/' + siteId + res.page.path, 'success');
+      } catch (e) { toast('Page failed', e?.message || '', 'error'); }
+    } else if (action.trim().startsWith('del')) {
+      const n = parseInt(action.trim().split(/\s+/)[1], 10) - 1;
+      if (isNaN(n) || n < 0 || n >= pages.length) { toast('Invalid', 'No page with that number.', 'error'); return; }
+      try {
+        await bridge.callCloudflare('/api/pages', { method: 'DELETE', body: JSON.stringify({ siteId, path: pages[n].path }) });
+        toast('Page deleted', pages[n].path, 'success');
+      } catch (e) { toast('Delete failed', e?.message || '', 'error'); }
+    }
+  };
+
+  /* ---------- 8. Real A/B tests on the Worker ---------- */
+  window.spABTest = async function () {
+    const bridge = window.SparkWebster;
+    const siteId = window.spSiteId();
+    if (!window.SparkFirebase?.auth?.currentUser) { toast('Sign in', 'A/B tests need a signed-in user.', 'error'); return; }
+    let data = null;
+    try { data = await bridge.callCloudflare('/api/sites/ab?siteId=' + encodeURIComponent(siteId)); }
+    catch (e) { toast('A/B test', e?.message || 'Could not load the test.', 'error'); return; }
+    const lines = Object.keys(data.results || {}).map((v) => v + ': ' + data.results[v].views + ' views, ' + data.results[v].sends + ' sends').join('\n');
+    const action = prompt('A/B test for ' + siteId + ' (' + (data.running ? 'running' : 'stopped') + ')\n' + (lines || '(no results yet)') + '\n\nType "start" to start or update the test, "stop" to end it, or blank to close:', '');
+    if (!action) return;
+    if (action.trim() === 'start') {
+      const headlineB = prompt('Headline for variant B (variant A keeps the current page):', 'A better headline');
+      if (headlineB === null) return;
+      const htmlA = generateWebsiteRawHtmlString();
+      const escB = esc(headlineB);
+      let htmlB = htmlA;
+      const hero = (websiteState.sections || []).find((s) => s.type === 'hero');
+      if (hero && hero.data && typeof hero.data.headline === 'string' && hero.data.headline) {
+        htmlB = htmlA.split(esc(hero.data.headline)).join(escB);
+      }
+      if (htmlB === htmlA) htmlB = htmlA.replace(/(<h1[^>]*>)[\s\S]*?(<\/h1>)/i, '$1' + escB + '$2');
+      if (htmlB === htmlA) { toast('A/B test', 'This page has no headline to swap.', 'error'); return; }
+      try {
+        await bridge.callCloudflare('/api/sites/ab', { method: 'POST', body: JSON.stringify({ siteId, variants: { A: htmlA, B: htmlB } }) });
+        toast('A/B test started', 'Visitors get A or B. The Worker counts views and form sends for each variant.', 'success');
+      } catch (e) { toast('A/B test failed', e?.message || '', 'error'); }
+    } else if (action.trim() === 'stop') {
+      try {
+        await bridge.callCloudflare('/api/sites/ab', { method: 'DELETE', body: JSON.stringify({ siteId }) });
+        toast('A/B test stopped', 'The live site serves the normal page again.', 'success');
+      } catch (e) { toast('A/B stop failed', e?.message || '', 'error'); }
+    }
+  };
+
+  /* ---------- 9. Team invites in the Worker with roles ---------- */
+  window.spTeam = async function () {
+    const bridge = window.SparkWebster;
+    const siteId = window.spSiteId();
+    if (!window.SparkFirebase?.auth?.currentUser) { toast('Sign in', 'Team needs a signed-in user.', 'error'); return; }
+    let members = [];
+    try { members = (await bridge.callCloudflare('/api/team?siteId=' + encodeURIComponent(siteId))).members || []; }
+    catch (e) { toast('Team', e?.message || 'Could not load the team.', 'error'); return; }
+    const action = prompt('Team for ' + siteId + ':\n' + (members.map((m, i) => (i + 1) + '. ' + m.email + ' — ' + m.role + ' (' + m.status + ')').join('\n') || '(no members)') + '\n\nType "invite" to invite a teammate, "remove N" to remove one, or blank to close:', '');
+    if (!action) return;
+    if (action.trim() === 'invite') {
+      const email = prompt('Teammate email:');
+      if (!email) return;
+      const role = (prompt('Role: editor (can edit and publish) or viewer (read only):', 'editor') || 'editor').trim().toLowerCase() === 'viewer' ? 'viewer' : 'editor';
+      try {
+        const res = await bridge.callCloudflare('/api/team/invite', { method: 'POST', body: JSON.stringify({ siteId, email, role }) });
+        try { if (res.inviteUrl) await navigator.clipboard.writeText(res.inviteUrl); } catch (e) {}
+        toast('Invite created', res.message, 'success');
+      } catch (e) { toast('Invite failed', e?.message || '', 'error'); }
+    } else if (action.trim().startsWith('remove')) {
+      const n = parseInt(action.trim().split(/\s+/)[1], 10) - 1;
+      if (isNaN(n) || n < 0 || n >= members.length) { toast('Invalid', 'No member with that number.', 'error'); return; }
+      try {
+        await bridge.callCloudflare('/api/team', { method: 'DELETE', body: JSON.stringify({ siteId, email: members[n].email }) });
+        toast('Removed', members[n].email + ' no longer has access.', 'success');
+      } catch (e) { toast('Remove failed', e?.message || '', 'error'); }
+    }
+  };
+  window.spTeamInvite = function () { return window.spTeam(); };
+  window.spAcceptInviteFromUrl = async function () {
+    const params = new URLSearchParams(location.search);
+    const token = params.get('invite');
+    if (!token || !window.SparkFirebase?.auth?.currentUser || window.__spInviteTried === token) return;
+    window.__spInviteTried = token;
+    try {
+      const res = await window.SparkWebster.callCloudflare('/api/team/accept', { method: 'POST', body: JSON.stringify({ token }) });
+      try {
+        params.delete('invite');
+        history.replaceState(null, '', location.pathname + (params.toString() ? '?' + params.toString() : '') + location.hash);
+      } catch (e) {}
+      if (res && res.siteId) websiteState.siteId = res.siteId;
+      toast('Invite accepted', 'You joined ' + (res?.siteId || 'the site') + ' as ' + (res?.role || 'editor') + '.', 'success');
+    } catch (e) { toast('Invite failed', e?.message || '', 'error'); }
+  };
+
+  /* ---------- 11. Site backup and restore ---------- */
+  window.spBackupSite = async function () {
+    const bridge = window.SparkWebster;
+    if (!window.SparkFirebase?.auth?.currentUser) { toast('Sign in', 'Backups need a signed-in user.', 'error'); return; }
+    try {
+      const bundle = await bridge.callCloudflare('/api/sites/backup?siteId=' + encodeURIComponent(window.spSiteId()));
+      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'webster-backup-' + (bundle.siteId || 'site') + '.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast('Backup saved', 'Saved HTML, pages, redirects, schedule and draft.', 'success');
+    } catch (e) { toast('Backup failed', e?.message || '', 'error'); }
+  };
+  window.spRestoreSite = function () {
+    const input = document.createElement('input');
+    input.type = 'file'; input.accept = 'application/json,.json';
+    input.onchange = async () => {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      let bundle = null;
+      try { bundle = JSON.parse(await file.text()); } catch (e) { toast('Restore failed', 'That file is not a JSON backup.', 'error'); return; }
+      const currentId = window.spSiteId();
+      const target = prompt('Restore into which site id? Use your current site (' + currentId + ') or type a new id:', currentId);
+      if (!target || !target.trim()) return;
+      const domain = prompt('Domain for the restored site (blank keeps the current mapping):', '') || '';
+      try {
+        const res = await window.SparkWebster.callCloudflare('/api/sites/restore', { method: 'POST', body: JSON.stringify({ bundle, targetSiteId: target.trim(), domain: domain.trim() }) });
+        if (target.trim() === currentId && typeof bundle.draft === 'string' && bundle.draft) {
+          try {
+            const st = JSON.parse(bundle.draft);
+            if (st && Array.isArray(st.sections)) {
+              window.spSnapshot?.();
+              Object.keys(websiteState).forEach((k) => delete websiteState[k]);
+              Object.assign(websiteState, st);
+              websiteState.siteId = target.trim();
+              renderActiveComponentManagerStack(); compileWebsitePreviewCanvas();
+            }
+          } catch (e) {}
+        }
+        toast('Restored', 'Restored into ' + res.siteId + ': ' + (res.restored.html ? 'home page, ' : '') + res.restored.pages + ' page(s), ' + res.restored.redirects + ' redirect(s).', 'success');
+      } catch (e) { toast('Restore failed', e?.message || '', 'error'); }
+    };
+    input.click();
+  };
+
+  /* ---------- 3 + 14. Domain connect, real status, and real purchase ---------- */
+  window.connectCloudflareAccount = async function (e) {
+    if (e) e.preventDefault();
+    const domain = (document.getElementById('user-domain-display')?.textContent || '').trim();
+    if (!domain || domain === 'None mapped') { window.showNotification?.('Map a domain before connecting it.', 'error'); return; }
+    const btn = document.getElementById('cf-connect-btn');
+    const label = btn ? btn.textContent : '';
+    const status = document.getElementById('user-cf-status-display');
+    if (btn) { btn.disabled = true; btn.textContent = 'Connecting...'; }
+    try {
+      const res = await window.SparkWebster.connectDomain(domain, window.spSiteId());
+      if (status) {
+        status.textContent = res.status === 'connected' ? 'Connected to the Worker' : (res.status || 'Not connected');
+        status.className = 'font-mono font-bold ' + (res.ok ? 'text-emerald-400' : 'text-amber-400');
+      }
+      window.showNotification?.(res.message || 'Connection request finished.', res.ok ? 'success' : 'error');
+    } catch (err) {
+      if (status) { status.textContent = 'Connection failed'; status.className = 'font-mono text-rose-400 font-bold'; }
+      window.showNotification?.(err.message, 'error');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = label || 'Connect Mapped Domain via Worker'; }
+    }
+  };
+  window.spDomainStatus = async function (domain, quiet) {
+    const target = domain || (document.getElementById('user-domain-display')?.textContent || '').trim();
+    if (!target || target === 'None mapped') { if (!quiet) window.showNotification?.('Pick a domain first.', 'error'); return; }
+    try {
+      const s = await window.SparkWebster.domainStatus(target);
+      const dns = s.dns ? (s.dns.exists ? 'DNS record ' + s.dns.type + ' -> ' + s.dns.target + (s.dns.proxied ? ' (proxied)' : '') : 'No DNS record found') : 'DNS not checked (Cloudflare token is not set)';
+      const text = target + ': ' + s.status + '. ' + dns + '. ' + (s.live ? 'The site answers on the domain.' : (s.mapped ? 'The domain does not answer yet; wait for DNS and the certificate.' : 'The domain is not mapped to a site yet.'));
+      const status = document.getElementById('user-cf-status-display');
+      if (status) { status.textContent = s.live ? 'Live' : (s.mapped ? 'Pending' : 'Not mapped'); status.className = 'font-mono font-bold ' + (s.live ? 'text-emerald-400' : 'text-amber-400'); }
+      if (!quiet || s.live) toast('Domain status', text, s.live ? 'success' : 'info');
+    } catch (e) { if (!quiet) toast('Domain status failed', e?.message || '', 'error'); }
+  };
+  window.spBuyDomain = async function (domain) {
+    const name = String(domain || '').trim().toLowerCase();
+    if (!name) { const typed = prompt('Domain to buy (for example mybrand.com):'); if (!typed) return; return window.spBuyDomain(typed); }
+    if (!window.SparkFirebase?.auth?.currentUser) { window.showNotification?.('Sign in first.', 'error'); return; }
+    const yearsText = prompt('Buy ' + name + ' through Cloudflare Registrar.\nThis charges the Cloudflare account on file and cannot be refunded.\nHow many years (1-10)?', '1');
+    if (yearsText === null) return;
+    const years = Math.max(1, Math.min(10, parseInt(yearsText, 10) || 1));
+    const confirmText = prompt('Type the exact domain name to confirm the purchase of ' + name + ':', '');
+    if (confirmText === null) return;
+    if (confirmText.trim().toLowerCase() !== name) { window.showNotification?.('The name did not match. Nothing was bought.', 'error'); return; }
+    toast('Buying domain', 'Sending the order to Cloudflare Registrar...', 'info');
+    try {
+      const res = await window.SparkWebster.buyDomain(name, years, name);
+      const o = res.order || {};
+      const reg = o.registration || {};
+      toast('Domain order', name + ': ' + (o.state || 'unknown') + (reg.status ? ' (' + reg.status + ')' : '') + (reg.expires_at ? ', expires ' + String(reg.expires_at).slice(0, 10) : ''), res.ok ? 'success' : 'error');
+      if (res.ok) { const label = document.getElementById('user-domain-display'); if (label) label.textContent = name; window.spUseDomain?.(name); }
+    } catch (e) { toast('Purchase failed', e?.message || 'The registrar did not accept the order.', 'error'); }
+  };
+  window.spDomainOrder = async function (domain) {
+    let target = domain;
+    if (!target) { target = prompt('Domain to look up:'); if (!target) return; }
+    try {
+      const res = await window.SparkWebster.domainOrder(target.trim().toLowerCase());
+      const o = res.order;
+      if (!o) { toast('Order', 'No order found for ' + target + '.', 'info'); return; }
+      const reg = o.registration || {};
+      toast('Order ' + o.domain, 'State: ' + o.state + (o.completed ? ' (complete)' : '') + (o.error ? ' — ' + o.error : '') + (reg.status ? ' · registration ' + reg.status : '') + (reg.expires_at ? ', expires ' + String(reg.expires_at).slice(0, 10) : ''), o.state === 'failed' ? 'error' : 'success');
+    } catch (e) { toast('Order lookup failed', e?.message || '', 'error'); }
+  };
+
+  /* ---------- 13. Watch the live system ---------- */
+  window.spSystemStatus = async function () {
+    if (!window.SparkFirebase?.auth?.currentUser) { toast('Sign in', 'Status needs a signed-in user.', 'error'); return; }
+    try {
+      const s = await window.SparkWebster.systemStatus();
+      const cron = Object.keys(s.cron || {}).map((k) => k + ': ' + (s.cron[k].ok ? 'ok' : 'FAILED') + ' at ' + s.cron[k].at + (s.cron[k].detail ? ' — ' + s.cron[k].detail : '')).join('\n') || '(no cron run recorded yet)';
+      const errs = (s.errors || []).slice(0, 5).map((e) => e.at + ' ' + e.where + ': ' + e.message).join('\n') || '(no errors logged)';
+      prompt('System status\n\nCron jobs:\n' + cron + '\n\nRecent errors (' + (s.errors || []).length + '):\n' + errs, '');
+    } catch (e) { toast('Status', e?.message || 'Admin access is required.', 'error'); }
+  };
+
+  /* ---------- Auth hook: restore the cloud draft and accept pending invites ---------- */
+  if (window.SparkFirebase?.auth?.onAuthStateChanged) {
+    window.SparkFirebase.auth.onAuthStateChanged((u) => {
+      if (!u) return;
+      window.setTimeout(() => {
+        window.spRestoreDraft();
+        window.spAcceptInviteFromUrl();
+        const cid = document.getElementById('user-cf-status-display');
+        if (cid) window.spDomainStatus?.(undefined, true);
+      }, 1200);
+    });
   }
 });
 </script>

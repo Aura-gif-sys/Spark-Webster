@@ -2,6 +2,13 @@ name = "spark-webster"
 main = "cloudflare-worker.js"
 compatibility_date = "2026-12-30"
 
+[vars]
+CF_ACCOUNT_ID = "bb5fe531b7c3cc1920b379299f901b51"
+CF_ZONE_ID = "df0b0da699a3a641f9f588f3aa5e270b"
+ADMIN_EMAILS = "speedke675@gmail.com"
+NOTIFY_EMAIL = "speedke675@gmail.com"
+ALERT_EMAIL = "speedke675@gmail.com"
+
 [[kv_namespaces]]
 binding = "SUBMISSIONS"
 id = "2f639afb70274796a30772ef2a6009d7"
