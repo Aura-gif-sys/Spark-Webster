@@ -1644,6 +1644,25 @@ export default {
       return json({ok: order.state !== "failed", order}, 200, cors);
     }
 
+    if (url.pathname === "/api/domains/verify-purchase" && request.method === "GET") {
+      const domain = (url.searchParams.get("domain") || "").trim().toLowerCase().slice(0, 200);
+      if (!domain) return json({error: "domain is required"}, 400, cors);
+      const token = (env.CF_API_TOKEN || env.CLOUDFLARE_API_TOKEN) || "";
+      const accountId = (env.CF_ACCOUNT_ID || env.CLOUDFLARE_ACCOUNT_ID) || "";
+      if (!token || !accountId) return json({purchased: false, reason: "not configured"}, 200, cors);
+      try {
+        const r = await fetch("https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(accountId) + "/registrar/registrations/" + encodeURIComponent(domain) + "/registration-status", {headers: {"Authorization": "Bearer " + token}});
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j || j.success === false) return json({purchased: false}, 200, cors);
+        const result = j.result || {};
+        const state = String(result.state || "").toLowerCase();
+        const completed = !!result.completed || state === "registered" || state === "active" || state === "success" || state === "complete";
+        return json({purchased: completed, state: result.state || null}, 200, cors);
+      } catch (e) {
+        return json({purchased: false}, 200, cors);
+      }
+    }
+
     if (url.pathname === "/api/domains/order" && request.method === "GET") {
       const domain = (url.searchParams.get("domain") || "").trim().toLowerCase().slice(0, 200);
       if (!domain) return json({error: "domain is required"}, 400, cors);

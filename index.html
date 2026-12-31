@@ -2879,6 +2879,9 @@ window.SparkWebster = {
   async domainOrder(domain) {
     return this.callCloudflare("/api/domains/order?domain=" + encodeURIComponent(domain));
   },
+  async verifyDomainPurchase(domain) {
+    return this.callCloudflare("/api/domains/verify-purchase?domain=" + encodeURIComponent(domain));
+  },
 
   async systemStatus() {
     return this.callCloudflare("/api/admin/status");
@@ -3279,6 +3282,19 @@ document.addEventListener('DOMContentLoaded', function () {
   window.spUseDomain = async function (domain) {
     const store = window.SparkFirestore, user = window.SparkFirebase?.auth?.currentUser;
     if (!user) { window.showNotification?.('Sign in first.', 'error'); return; }
+    const name = String(domain || '').trim().toLowerCase();
+    if (name && window.SparkWebster?.verifyDomainPurchase) {
+      try {
+        const check = await window.SparkWebster.verifyDomainPurchase(name);
+        if (!check || !check.purchased) {
+          window.showNotification?.('This domain is not confirmed as purchased in Cloudflare yet.', 'error');
+          return;
+        }
+      } catch (e) {
+        window.showNotification?.('Could not verify the purchase. Try again.', 'error');
+        return;
+      }
+    }
     try {
       if (store) {
         await store.updateDoc(store.doc(store.db, 'users', user.uid), { customDomain: domain, lastUpdated: store.serverTimestamp() });
@@ -3295,6 +3311,22 @@ document.addEventListener('DOMContentLoaded', function () {
   };
 
   window.executeDomainPurchase = function (domainName) { window.spUseDomain(domainName); };
+
+  (function handleDomainReturn() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const purchased = params.get('domain_purchased') || params.get('cf_domain');
+      if (purchased) {
+        setTimeout(function () { window.spConfirmPurchasedDomain?.(purchased); }, 1200);
+        if (window.history && window.history.replaceState) {
+          const url = new URL(window.location.href);
+          url.searchParams.delete('domain_purchased');
+          url.searchParams.delete('cf_domain');
+          window.history.replaceState({}, '', url.toString());
+        }
+      }
+    } catch (e) {}
+  })();
 
   /* ---------- 7. Publish the current build through the Worker ---------- */
   window.publishCurrentWebsite = async function () {
@@ -5252,20 +5284,25 @@ document.addEventListener('DOMContentLoaded', function () {
     const name = String(domain || '').trim().toLowerCase();
     if (!name) { const typed = prompt('Domain to buy (for example mybrand.com):'); if (!typed) return; return window.spBuyDomain(typed); }
     if (!window.SparkFirebase?.auth?.currentUser) { window.showNotification?.('Sign in first.', 'error'); return; }
-    const yearsText = prompt('Buy ' + name + ' through Cloudflare Registrar.\nThis charges the Cloudflare account on file and cannot be refunded.\nHow many years (1-10)?', '1');
-    if (yearsText === null) return;
-    const years = Math.max(1, Math.min(10, parseInt(yearsText, 10) || 1));
-    const confirmText = prompt('Type the exact domain name to confirm the purchase of ' + name + ':', '');
-    if (confirmText === null) return;
-    if (confirmText.trim().toLowerCase() !== name) { window.showNotification?.('The name did not match. Nothing was bought.', 'error'); return; }
-    toast('Buying domain', 'Sending the order to Cloudflare Registrar...', 'info');
+    const returnUrl = window.location.origin + window.location.pathname + '?domain_purchased=' + encodeURIComponent(name);
+    const cfUrl = 'https://dash.cloudflare.com/registrar/search?domain=' + encodeURIComponent(name) + '&return_to=' + encodeURIComponent(returnUrl);
+    window.open(cfUrl, '_blank', 'noopener');
+    toast('Buy domain', 'Finish the purchase in the Cloudflare tab. Return here, then click "Use this domain" to confirm it was bought.', 'info');
+  };
+
+  window.spConfirmPurchasedDomain = async function (domain) {
+    const name = String(domain || '').trim().toLowerCase();
+    if (!name) return;
+    if (!window.SparkWebster?.verifyDomainPurchase) { toast('Verify failed', 'Verification is not available.', 'error'); return; }
     try {
-      const res = await window.SparkWebster.buyDomain(name, years, name);
-      const o = res.order || {};
-      const reg = o.registration || {};
-      toast('Domain order', name + ': ' + (o.state || 'unknown') + (reg.status ? ' (' + reg.status + ')' : '') + (reg.expires_at ? ', expires ' + String(reg.expires_at).slice(0, 10) : ''), res.ok ? 'success' : 'error');
-      if (res.ok) { const label = document.getElementById('user-domain-display'); if (label) label.textContent = name; window.spUseDomain?.(name); }
-    } catch (e) { toast('Purchase failed', e?.message || 'The registrar did not accept the order.', 'error'); }
+      const res = await window.SparkWebster.verifyDomainPurchase(name);
+      if (res && res.purchased) {
+        toast('Domain confirmed', name + ' is registered. You can now use it.', 'success');
+        window.spUseDomain?.(name);
+      } else {
+        toast('Not confirmed', name + ' is not confirmed as purchased yet. Finish the purchase in Cloudflare first.', 'error');
+      }
+    } catch (e) { toast('Verify failed', e?.message || '', 'error'); }
   };
   window.spDomainOrder = async function (domain) {
     let target = domain;
