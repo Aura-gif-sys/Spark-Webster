@@ -945,3 +945,84 @@ test('custom AI provider is used for chat', async () => {
     globalThis.fetch = realFetch;
   }
 });
+
+// ---- Domain verify-purchase tests ----
+
+test('verify-purchase returns not configured when creds missing', async () => {
+  __resetFirebaseKeysForTests();
+  const { token, jwk } = await makeAiToken();
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, ...rest) => {
+    if (String(url).includes('securetoken@system.gserviceaccount.com')) {
+      return new Response(JSON.stringify({ keys: [jwk] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return realFetch(url, ...rest);
+  };
+  try {
+    const req = new Request('https://w.example/api/domains/verify-purchase?domain=example.com', {
+      method: 'GET',
+      headers: corsHeaders({ Authorization: 'Bearer ' + token })
+    });
+    const res = await worker.fetch(req, { ...ENV, SUBMISSIONS: makeKV() });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.purchased, false);
+    assert.equal(body.reason, 'not configured');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('verify-purchase returns purchased true when Cloudflare confirms', async () => {
+  __resetFirebaseKeysForTests();
+  const { token, jwk } = await makeAiToken();
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, ...rest) => {
+    if (String(url).includes('securetoken@system.gserviceaccount.com')) {
+      return new Response(JSON.stringify({ keys: [jwk] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    if (String(url).includes('/registrar/registrations/')) {
+      return new Response(JSON.stringify({ success: true, result: { completed: true, state: 'registered' } }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return realFetch(url, ...rest);
+  };
+  try {
+    const req = new Request('https://w.example/api/domains/verify-purchase?domain=example.com', {
+      method: 'GET',
+      headers: corsHeaders({ Authorization: 'Bearer ' + token })
+    });
+    const res = await worker.fetch(req, { ...ENV, SUBMISSIONS: makeKV(), CF_API_TOKEN: 'tok', CF_ACCOUNT_ID: 'acct' });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.purchased, true);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('verify-purchase returns purchased false when not completed', async () => {
+  __resetFirebaseKeysForTests();
+  const { token, jwk } = await makeAiToken();
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, ...rest) => {
+    if (String(url).includes('securetoken@system.gserviceaccount.com')) {
+      return new Response(JSON.stringify({ keys: [jwk] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    if (String(url).includes('/registrar/registrations/')) {
+      return new Response(JSON.stringify({ success: true, result: { completed: false, state: 'pending' } }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return realFetch(url, ...rest);
+  };
+  try {
+    const req = new Request('https://w.example/api/domains/verify-purchase?domain=example.com', {
+      method: 'GET',
+      headers: corsHeaders({ Authorization: 'Bearer ' + token })
+    });
+    const res = await worker.fetch(req, { ...ENV, SUBMISSIONS: makeKV(), CF_API_TOKEN: 'tok', CF_ACCOUNT_ID: 'acct' });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.purchased, false);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

@@ -3283,16 +3283,18 @@ document.addEventListener('DOMContentLoaded', function () {
     const store = window.SparkFirestore, user = window.SparkFirebase?.auth?.currentUser;
     if (!user) { window.showNotification?.('Sign in first.', 'error'); return; }
     const name = String(domain || '').trim().toLowerCase();
-    if (name && window.SparkWebster?.verifyDomainPurchase) {
+    const alreadyConnected = (document.getElementById('user-domain-display')?.textContent || '').trim().toLowerCase() === name;
+    if (name && !alreadyConnected && window.SparkWebster?.verifyDomainPurchase) {
       try {
         const check = await window.SparkWebster.verifyDomainPurchase(name);
-        if (!check || !check.purchased) {
+        if (check && check.reason === 'not configured') {
+          // Cloudflare credentials are not set; cannot verify, so do not block step two.
+        } else if (!check || !check.purchased) {
           window.showNotification?.('This domain is not confirmed as purchased in Cloudflare yet.', 'error');
           return;
         }
       } catch (e) {
-        window.showNotification?.('Could not verify the purchase. Try again.', 'error');
-        return;
+        // Verification unavailable; do not block step two.
       }
     }
     try {
