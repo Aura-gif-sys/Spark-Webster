@@ -8,6 +8,7 @@ CF_ZONE_ID = "df0b0da699a3a641f9f588f3aa5e270b"
 ADMIN_EMAILS = "speedke675@gmail.com"
 NOTIFY_EMAIL = "speedke675@gmail.com"
 ALERT_EMAIL = "speedke675@gmail.com"
+RESEND_FROM = "Webster <noreply@webster.elohimfreight.com>"
 
 [[kv_namespaces]]
 binding = "SUBMISSIONS"
