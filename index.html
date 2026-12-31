@@ -525,6 +525,17 @@
     </style>
 <style id="theme-base-css">
 #theme-select { background:#18181b; color:#e4e4e7; border:1px solid #3f3f46; border-radius:999px; }
+@media(max-width:767px) {
+header { padding-top:calc(10px + env(safe-area-inset-top))!important; padding-bottom:10px!important; }
+#app-workspace { min-width:0!important; }
+#app-workspace>div:first-child { display:none!important; }
+#app-workspace>div:last-child { min-width:0!important; }
+.auth-shell { max-width:480px!important; }
+.auth-title { font-size:42px!important; }
+.auth-shell #view-account-switcher,.auth-shell #view-email-auth-form { border-radius:26px!important; }
+.oneui-bottom-nav { max-width:100%!important; }
+.oneui-nav-item { padding:7px 6px!important; }
+}
 </style>
 <style id="theme-light-css">
 /* Webster One UI refresh — calm surfaces, rounded cards, accessible contrast */
@@ -635,17 +646,7 @@ footer { background:rgba(255,255,255,.9)!important; border-color:#e7ebf2!importa
 #edit-panel { background:#fff!important; border-color:#e5e9f1!important; color:#202b40!important; }
 #builder-code-modal>div { background:#fff!important; color:#202b40!important; border-color:#e5e9f1!important; }
 #toast-container>div,#notification-box { background:#fff!important; color:#202b40!important; border-color:#e5e9f1!important; box-shadow:0 12px 32px rgba(30,50,90,.14)!important; }
-@media(max-width:767px) {
-header { padding-top:calc(10px + env(safe-area-inset-top))!important; padding-bottom:10px!important; }
-#app-workspace { min-width:0!important; }
-#app-workspace>div:first-child { display:none!important; }
-#app-workspace>div:last-child { min-width:0!important; }
-.auth-shell { max-width:480px!important; }
-.auth-title { font-size:42px!important; }
-.auth-shell #view-account-switcher,.auth-shell #view-email-auth-form { border-radius:26px!important; }
-.oneui-bottom-nav { max-width:100%!important; }
-.oneui-nav-item { padding:7px 6px!important; }
-}
+
 @media(prefers-reduced-motion:reduce) {
 *,*::before,*::after { animation-duration:.01ms!important; animation-iteration-count:1!important; scroll-behavior:auto!important; transition-duration:.01ms!important; }
 }
