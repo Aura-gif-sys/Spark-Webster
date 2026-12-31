@@ -390,6 +390,16 @@ function corsFor(request, env) {
   };
 }
 
+function userAiProvider(body) {
+  const b = body && typeof body === 'object' ? body : {};
+  const apiKey = String(b.userApiKey || b.apiKey || '').trim().slice(0, 500);
+  const baseUrl = String(b.userBaseUrl || b.baseUrl || '').trim().slice(0, 500);
+  const model = String(b.userModel || b.model || '').trim().slice(0, 200);
+  const imageModel = String(b.userImageModel || b.imageModel || '').trim().slice(0, 200);
+  if (baseUrl && !/^https:\/\//i.test(baseUrl)) return { apiKey: '', baseUrl: '', model: '', imageModel: '' };
+  return { apiKey, baseUrl, model, imageModel };
+}
+
 export default {
   async _fetch(request, env) {
     const url = new URL(request.url);
@@ -624,16 +634,17 @@ export default {
     }
 
     if (url.pathname === "/api/ai/image" && request.method === "POST") {
-      const aiKey = env && env.AI_API_KEY;
+      let body = {}; try { body = await request.json(); } catch {}
+      const u = userAiProvider(body);
+      const aiKey = u.apiKey || (env && env.AI_API_KEY);
       const hasCfAi = !!(env && env.AI && typeof env.AI.run === "function");
       if (!aiKey && !hasCfAi) return json({error: "AI not configured"}, 503, cors);
       if (!env || !env.IMAGES) return json({error: "Image storage not configured"}, 503, cors);
-      let body = {}; try { body = await request.json(); } catch {}
       const prompt = String(body.prompt || "").slice(0, 500);
       if (!prompt) return json({error: "prompt is required"}, 400, cors);
       const siteId = String(body.siteId || "site").slice(0, 60).replace(/[^a-z0-9_-]/gi, "") || "site";
       if (!(await checkSiteAccess(env, siteId, verifiedUid, "write", verifiedEmail))) return forbidden(cors);
-      const model = (env && env.AI_IMAGE_MODEL) || "gemini-2.5-flash-image";
+      const model = u.imageModel || u.model || (env && env.AI_IMAGE_MODEL) || "gemini-2.5-flash-image";
       let bytes = null, contentType = "image/png";
 
       // Primary: Cloudflare Workers AI (works without external billing).
@@ -703,9 +714,10 @@ export default {
     }
 
     if (url.pathname === "/api/ai/alttext" && request.method === "POST") {
-      const aiKey = env && env.AI_API_KEY;
-      if (!aiKey) return json({error: "AI not configured"}, 503, cors);
       let body = {}; try { body = await request.json(); } catch {}
+      const u = userAiProvider(body);
+      const aiKey = u.apiKey || (env && env.AI_API_KEY);
+      if (!aiKey) return json({error: "AI not configured"}, 503, cors);
       const data = String(body.data || body.image || "");
       if (!data) return json({error: "image data is required"}, 400, cors);
       let b64 = data, mime = "image/png";
@@ -714,7 +726,7 @@ export default {
         if (!m) return json({error: "Invalid data URL"}, 400, cors);
         mime = m[1]; b64 = m[2];
       }
-      const model = (env && env.AI_MODEL) || "gemini-2.0-flash";
+      const model = u.model || (env && env.AI_MODEL) || "gemini-2.0-flash";
       try {
         const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(aiKey), {
           method: "POST",
@@ -819,19 +831,22 @@ export default {
     }
 
     if (url.pathname === "/api/ai/edit" && request.method === "POST") {
-      const aiKey = env && env.AI_API_KEY;
-      if (!aiKey || !env.AI_BASE_URL || !env.AI_MODEL) return json({error: "AI not configured"}, 503, cors);
       let body = {}; try { body = await request.json(); } catch {}
+      const u = userAiProvider(body);
+      const aiKey = u.apiKey || (env && env.AI_API_KEY);
+      const baseUrl = u.baseUrl || (env && env.AI_BASE_URL) || "";
+      const model = u.model || (env && env.AI_MODEL) || "";
+      if (!aiKey || !baseUrl || !model) return json({error: "AI not configured"}, 503, cors);
       const instruction = String(body.instruction || "").slice(0, 1000);
       const html = typeof body.html === "string" ? body.html.slice(0, 60000) : "";
       if (!instruction) return json({error: "instruction is required"}, 400, cors);
       const system = "You are a web editor. Given an HTML document and an instruction, return ONLY the complete modified HTML document. No markdown, no explanation, no code fences.";
       const user = "Instruction: " + instruction + "\n\nHTML:\n" + html;
       try {
-        const res = await fetch(env.AI_BASE_URL, {
+        const res = await fetch(baseUrl, {
           method: "POST",
           headers: {"Authorization": "Bearer " + aiKey, "Content-Type": "application/json"},
-          body: JSON.stringify({model: env.AI_MODEL, messages: [{role:"system",content:system},{role:"user",content:user}], max_tokens: 4000, temperature: 0.4})
+          body: JSON.stringify({model: model, messages: [{role:"system",content:system},{role:"user",content:user}], max_tokens: 4000, temperature: 0.4})
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) return json({error: data?.error?.message || "AI edit failed."}, 502, cors);
@@ -924,14 +939,15 @@ export default {
       bucket.count++;
       if (bucket.count > RATE_LIMIT_MAX) return json({error: "Rate limit exceeded. Try again in a minute."}, 429, cors);
 
-      const key = env.AI_API_KEY || "";
-      const endpoint = env.AI_BASE_URL || "";
-      const model = env.AI_MODEL || "";
+      let body;
+      try { body = await request.json(); } catch { return json({error: "Invalid JSON body"}, 400, cors); }
+      const u = userAiProvider(body);
+      const key = u.apiKey || (env.AI_API_KEY || "");
+      const endpoint = u.baseUrl || (env.AI_BASE_URL || "");
+      const model = u.model || (env.AI_MODEL || "");
       if (!key || !endpoint || !model) {
         return json({error: "AI is not set up on the Worker. Add AI_API_KEY, AI_BASE_URL and AI_MODEL as Worker variables."}, 503, cors);
       }
-      let body;
-      try { body = await request.json(); } catch { return json({error: "Invalid JSON body"}, 400, cors); }
       const allowed = new Set(["system", "user", "assistant"]);
       const messages = (Array.isArray(body.messages) ? body.messages : [])
         .filter((m) => m && allowed.has(m.role) && typeof m.content === "string" && m.content.trim())
