@@ -2025,6 +2025,16 @@ function renderActiveComponentManagerStack() {
     if (!container) return;
     container.innerHTML = "";
 
+    if (!websiteState.sections || websiteState.sections.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'p-3 rounded-lg border border-dashed border-zinc-800 text-center text-zinc-500 text-xs';
+        empty.textContent = 'No blocks yet. Pick a template in onboarding or add a section below.';
+        container.appendChild(empty);
+        const counter = document.getElementById("component-count");
+        if (counter) counter.innerText = '0 Blocks Active';
+        return;
+    }
+
     let count = 0;
     websiteState.sections.forEach((section, index) => {
         if (section.visible) count++;
@@ -3638,7 +3648,7 @@ a{color:inherit}
     try {
       const snap = await store.collection('sites').where('uid', '==', user.uid).get();
       const sites = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      if (!sites.length) { el.textContent = 'No saved sites.'; return; }
+      if (!sites.length) { el.textContent = 'No saved sites yet. Open the builder to create one.'; return; }
       el.innerHTML = sites.map((s) => '<div class="p-2 rounded-lg bg-zinc-950/60 border border-zinc-800 flex items-center justify-between"><span class="text-zinc-200">' + (window.sparkEsc ? window.sparkEsc(s.name || s.id) : s.name) + '</span><span class="text-[9px] text-zinc-600">' + (s.updatedAt || '') + '</span></div>').join('');
       window._spSites = sites;
     } catch (e) { el.textContent = e?.message || 'Failed to load.'; }
@@ -3875,10 +3885,62 @@ a{color:inherit}
   window.spShowOnboarding = function () {
     if (localStorage.getItem('webster-onboarded')) return;
     const m = document.createElement('div');
-    m.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center';
-    m.innerHTML = '<div style="background:#111;color:#fff;padding:24px;border-radius:12px;max-width:420px;font:14px sans-serif"><h2 style="margin:0 0 8px">Welcome to Webster</h2><p>1. Set your brand name and theme in the settings panel.</p><p>2. Add sections (hero, features, contact).</p><p>3. Click Publish to go live.</p><button id="ob-ok" style="margin-top:12px;background:#6366f1;color:#fff;border:0;border-radius:6px;padding:8px 14px;cursor:pointer">Get started</button></div>';
+    m.id = 'webster-onboarding';
+    m.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:16px';
+    const opts = Object.keys(spTemplates || {}).map((k) => '<option value="' + k + '">' + k.charAt(0).toUpperCase() + k.slice(1) + '</option>').join('');
+    m.innerHTML = `
+      <div style="background:#0f1115;color:#fff;padding:24px;border-radius:16px;max-width:460px;width:100%;font:14px sans-serif;box-shadow:0 20px 60px rgba(0,0,0,.6);border:1px solid rgba(120,170,255,.18)">
+        <h2 style="margin:0 0 4px;font-size:18px">Welcome to Webster</h2>
+        <p style="margin:0 0 14px;color:#9aa6b8;font-size:12.5px;line-height:1.6">Three quick steps. You can change everything later.</p>
+        <label style="display:block;font-size:11px;color:#9aa6b8;margin:0 0 4px">Brand name</label>
+        <input id="ob-brand" type="text" placeholder="e.g. Northwind Studio" style="width:100%;box-sizing:border-box;background:#06090f;border:1px solid rgba(120,170,255,.18);border-radius:10px;padding:8px 10px;color:#fff;font-size:13px;margin:0 0 12px">
+        <label style="display:block;font-size:11px;color:#9aa6b8;margin:0 0 4px">Starter template</label>
+        <select id="ob-template" style="width:100%;box-sizing:border-box;background:#06090f;border:1px solid rgba(120,170,255,.18);border-radius:10px;padding:8px 10px;color:#fff;font-size:13px;margin:0 0 12px">
+          <option value="blank">Blank (keep demo)</option>
+          ${opts}
+        </select>
+        <p style="margin:0 0 14px;color:#9aa6b8;font-size:11.5px;line-height:1.5">1. Pick a brand name.<br>2. Pick a starter template.<br>3. Click Start building, then publish when ready.</p>
+        <div style="display:flex;gap:8px;justify-content:flex-end">
+          <button id="ob-skip" style="background:transparent;color:#9aa6b8;border:1px solid rgba(120,170,255,.18);border-radius:8px;padding:8px 14px;cursor:pointer;font-size:12px">Skip</button>
+          <button id="ob-ok" style="background:linear-gradient(180deg,#f2f6ff,#b8d4ff);color:#06090f;border:0;border-radius:8px;padding:8px 14px;cursor:pointer;font-size:12px;font-weight:600">Start building</button>
+        </div>
+      </div>`;
     document.body.appendChild(m);
-    document.getElementById('ob-ok').onclick = () => { localStorage.setItem('webster-onboarded','1'); m.remove(); };
+    const finish = (apply) => {
+      if (apply) {
+        const brand = (document.getElementById('ob-brand')?.value || '').trim();
+        const key = document.getElementById('ob-template')?.value || '';
+        try { if (typeof window.spSnapshot === 'function') window.spSnapshot(); } catch (e) {}
+        if (key && key !== 'blank' && spTemplates && spTemplates[key]) {
+          const t = spTemplates[key];
+          websiteState.brandName = t.brandName;
+          websiteState.tagline = t.tagline;
+          websiteState.primaryColor = t.primaryColor;
+          websiteState.theme = t.theme;
+          const hero = websiteState.sections.find((s) => s.id === 'hero');
+          if (hero) { hero.data.headline = t.tagline; hero.data.subheadline = 'Welcome to ' + t.brandName + '. ' + t.tagline + '.'; hero.data.ctaText = 'Get started'; }
+          const nav = websiteState.sections.find((s) => s.id === 'nav');
+          if (nav) nav.data.logo = t.brandName;
+          const footer = websiteState.sections.find((s) => s.id === 'footer');
+          if (footer) footer.data.copyright = '© 2026 ' + t.brandName + '. All rights reserved.';
+        }
+        if (brand) {
+          websiteState.brandName = brand;
+          const nav = websiteState.sections.find((s) => s.id === 'nav');
+          if (nav) nav.data.logo = brand;
+          const footer = websiteState.sections.find((s) => s.id === 'footer');
+          if (footer) footer.data.copyright = '© 2026 ' + brand + '. All rights reserved.';
+          const hero = websiteState.sections.find((s) => s.id === 'hero');
+          if (hero && hero.data.headline && hero.data.headline.startsWith('Welcome to')) hero.data.headline = 'Welcome to ' + brand;
+        }
+        try { renderActiveComponentManagerStack(); compileWebsitePreviewCanvas(); } catch (e) {}
+        window.showCustomToastSystem?.('Ready', 'Your starter site is loaded. Switch to the builder to edit.', 'success');
+      }
+      localStorage.setItem('webster-onboarded', '1');
+      m.remove();
+    };
+    document.getElementById('ob-ok').onclick = () => finish(true);
+    document.getElementById('ob-skip').onclick = () => finish(false);
   };
   setTimeout(window.spShowOnboarding, 800);
 
