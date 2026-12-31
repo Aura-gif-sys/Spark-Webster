@@ -523,6 +523,9 @@
 .oneui-toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
 
     </style>
+<style id="theme-base-css">
+#theme-select { background:#18181b; color:#e4e4e7; border:1px solid #3f3f46; border-radius:999px; }
+</style>
 <style id="theme-light-css">
 /* Webster One UI refresh — calm surfaces, rounded cards, accessible contrast */
 :root {
@@ -646,6 +649,7 @@ header { padding-top:calc(10px + env(safe-area-inset-top))!important; padding-bo
 @media(prefers-reduced-motion:reduce) {
 *,*::before,*::after { animation-duration:.01ms!important; animation-iteration-count:1!important; scroll-behavior:auto!important; transition-duration:.01ms!important; }
 }
+#theme-select { background:#edf2ff!important; color:#315fc4!important; border-color:#dce6ff!important; }
 </style>
 <style id="theme-amoled-css" disabled>
 html,body { background:#000!important; color:#e5e5e5!important; }
@@ -654,6 +658,7 @@ html,body { background:#000!important; color:#e5e5e5!important; }
 header { background:rgba(0,0,0,.9)!important; border-color:#1a1a1a!important; }
 #chat-composer>div { background:#0a0a0a!important; border-color:#1a1a1a!important; }
 .oneui-bottom-nav { background:rgba(0,0,0,.95)!important; border-color:#1a1a1a!important; }
+#theme-select { background:#0a0a0a!important; color:#e5e5e5!important; border-color:#1a1a1a!important; }
 </style>
 </head>
 <body class="bg-[#06090f] text-zinc-100 min-h-screen flex flex-col antialiased selection:bg-[#1a3a6b] selection:text-white overflow-hidden relative touch-manipulation">
@@ -1229,7 +1234,7 @@ header { background:rgba(0,0,0,.9)!important; border-color:#1a1a1a!important; }
             </div>
         </div>
         <div class="flex items-center space-x-3">
-            <select id="theme-select" class="text-[10px] sm:text-[11px] px-2 py-0.5 rounded-full bg-zinc-900 text-zinc-400 font-medium border border-zinc-700" onchange="applyTheme(this.value)">
+            <select id="theme-select" class="text-[10px] sm:text-[11px] px-2 py-0.5 rounded-full font-medium border" onchange="applyTheme(this.value)">
                 <option value="light">Light</option>
                 <option value="dark">Dark</option>
                 <option value="amoled">AMOLED</option>
@@ -2189,7 +2194,7 @@ function renderActiveComponentManagerStack() {
 
     if (!websiteState.sections || websiteState.sections.length === 0) {
         const empty = document.createElement('div');
-        empty.className = 'p-3 rounded-lg border border-dashed border-zinc-800 text-center text-zinc-500 text-xs';
+        empty.className = 'p-2 rounded-lg border border-dashed border-zinc-800 text-center text-zinc-500 text-[11px] sm:text-xs';
         empty.textContent = 'No blocks yet. Add a section below.';
         container.appendChild(empty);
         const counter = document.getElementById("component-count");
