@@ -650,6 +650,8 @@ header { padding-top:calc(10px + env(safe-area-inset-top))!important; padding-bo
 *,*::before,*::after { animation-duration:.01ms!important; animation-iteration-count:1!important; scroll-behavior:auto!important; transition-duration:.01ms!important; }
 }
 #theme-select { background:#edf2ff!important; color:#315fc4!important; border-color:#dce6ff!important; }
+#app-workspace { padding:8px!important; }
+#app-workspace>div:first-child { padding:20px 16px!important; }
 </style>
 <style id="theme-amoled-css" disabled>
 html,body { background:#000!important; color:#e5e5e5!important; }
@@ -1677,7 +1679,7 @@ header { background:rgba(0,0,0,.9)!important; border-color:#1a1a1a!important; }
                                 <h3 class="text-xs font-mono font-bold text-zinc-300 uppercase tracking-wider">Analytics</h3>
                                 <button onclick="window.spLoadAnalytics()" class="sp-btn sp-btn-ghost !h-7">Refresh</button>
                             </div>
-                            <div id="analytics-list" class="text-xs text-zinc-400 space-y-2 max-h-48 overflow-y-auto custom-scrollbar">No data yet.</div>
+                            <div id="analytics-list" class="text-[11px] text-zinc-400 space-y-2 max-h-48 overflow-y-auto custom-scrollbar">No data yet.</div>
                         </div>
 
                         <div class="bg-[#101012] p-4 sm:p-6 oneui-squircle-lg border border-zinc-800/80 shadow-sm space-y-3">
@@ -3816,7 +3818,7 @@ a{color:inherit}
     try {
       const res = await bridge.callCloudflare('/api/forms/list?siteId=' + encodeURIComponent(siteId));
       const list = Array.isArray(res.submissions) ? res.submissions : [];
-      if (!list.length) { el.textContent = 'No submissions yet.'; return; }
+      if (!list.length) { el.innerHTML = '<span class="text-[11px] text-zinc-500">No submissions yet.</span>'; return; }
       const esc = (v) => window.sparkEsc ? window.sparkEsc(v) : v;
       el.innerHTML = list.map((s) => '<div class="p-2 rounded-lg bg-zinc-950/60 border border-zinc-800"><div class="text-zinc-200 font-medium">' + esc(s.name || 'Anonymous') + ' <span class="text-zinc-500">&lt;' + esc(s.email) + '&gt;</span></div><div class="text-zinc-400 mt-1">' + esc(s.message) + '</div><div class="text-[9px] text-zinc-600 mt-1">' + (s.createdAt || '') + '</div></div>').join('');
     } catch (e) { el.textContent = e?.message || 'Failed to load.'; }
@@ -3831,7 +3833,7 @@ a{color:inherit}
     try {
       const snap = await store.collection('sites').where('uid', '==', user.uid).get();
       const sites = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      if (!sites.length) { el.textContent = 'No saved sites yet. Open the builder to create one.'; return; }
+      if (!sites.length) { el.innerHTML = '<span class="text-[11px] text-zinc-500">No saved sites yet. Open the builder to create one.</span>'; return; }
       el.innerHTML = sites.map((s) => '<div class="p-2 rounded-lg bg-zinc-950/60 border border-zinc-800 flex items-center justify-between"><span class="text-zinc-200">' + (window.sparkEsc ? window.sparkEsc(s.name || s.id) : s.name) + '</span><span class="text-[9px] text-zinc-600">' + (s.updatedAt || '') + '</span></div>').join('');
       window._spSites = sites;
     } catch (e) { el.textContent = e?.message || 'Failed to load.'; }
@@ -4711,7 +4713,7 @@ document.addEventListener('DOMContentLoaded', function () {
       const list = Array.isArray(res.submissions) ? res.submissions : [];
       const tab = (f, label) => '<button class="sp-btn sp-btn-sm sp-btn-ghost !h-7" onclick="window.spFormsFolder(\'' + f + '\')"' + (formsFolder === f ? ' style="border-color:#6366f1;color:#c7d2fe"' : '') + '>' + label + '</button>';
       const head = '<div style="display:flex;gap:4px;margin-bottom:4px">' + tab('inbox', 'Inbox') + tab('spam', 'Spam') + '</div>';
-      if (!list.length) { el.innerHTML = head + '<div>No ' + (formsFolder === 'spam' ? 'spam' : 'submissions') + ' yet.</div>'; return; }
+      if (!list.length) { el.innerHTML = head + '<div class="text-[11px] text-zinc-500">No ' + (formsFolder === 'spam' ? 'spam' : 'submissions') + ' yet.</div>'; return; }
       const badge = (d) => {
         const map = { sent: ['Sent', '#34d399'], failed: ['Failed to send', '#fb7185'], none: ['Not sent (no email or webhook set)', '#a1a1aa'], pending: ['Pending', '#fbbf24'] };
         const x = map[d] || map.none;

@@ -15,7 +15,7 @@ jobs:
         with:
           node-version: 22
       - name: Run Worker tests
-        run: node --test tests/worker.test.mjs tests/features.test.mjs
+        run: node --test tests/worker.test.mjs tests/features.test.mjs tests/frontend.test.mjs
       - name: Check inline scripts
         run: |
           node -e "
