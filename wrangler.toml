@@ -14,4 +14,4 @@ bucket_name = "webster-images"
 binding = "AI"
 
 [triggers]
-crons = ["0 */6 * * *"]
+crons = ["* * * * *", "0 */6 * * *"]

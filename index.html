@@ -2387,6 +2387,12 @@ window.SparkWebster = {
     });
   },
 
+  async scheduleSite(siteId, domain, html, publishAt) {
+    return this.callCloudflare("/api/sites/schedule", {
+      method: "POST", body: JSON.stringify({ siteId, domain, html, publishAt })
+    });
+  },
+
   // Real AI: the Worker holds the provider key. The browser only sends messages.
   async aiChat(messages, options = {}) {
     return this.callCloudflare("/api/ai/chat", {
@@ -2761,9 +2767,9 @@ document.addEventListener('DOMContentLoaded', function () {
     const domain = ($('user-domain-display')?.textContent || '').trim();
     const bridge = window.SparkWebster;
     const toast = window.showCustomToastSystem;
-    if (!window.SparkFirebase?.auth?.currentUser) { toast?.('Sign in first', 'Publishing needs a signed-in user.', 'error'); return; }
-    if (!bridge?.cloudflare?.workerUrl) { toast?.('Worker URL missing', 'Save your Cloudflare Worker URL in Domain Gateway first.', 'error'); window.switchWorkspaceView('domain'); return; }
-    if (!domain || domain === 'None mapped') { toast?.('No domain chosen', 'Check and pick a domain in Domain Gateway first.', 'error'); window.switchWorkspaceView('domain'); return; }
+    if (!window.SparkFirebase?.auth?.currentUser) { toast?.('Sign in first', 'Publishing needs a signed-in user.', 'error'); return false; }
+    if (!bridge?.cloudflare?.workerUrl) { toast?.('Worker URL missing', 'Save your Cloudflare Worker URL in Domain Gateway first.', 'error'); window.switchWorkspaceView('domain'); return false; }
+    if (!domain || domain === 'None mapped') { toast?.('No domain chosen', 'Check and pick a domain in Domain Gateway first.', 'error'); window.switchWorkspaceView('domain'); return false; }
     const siteId = String(websiteState?.brandName || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'site';
     const html = (typeof generateWebsiteRawHtmlString === 'function') ? generateWebsiteRawHtmlString() : '';
     const btn = $('builder-publish-btn');
@@ -2772,8 +2778,10 @@ document.addEventListener('DOMContentLoaded', function () {
     try {
       const result = await bridge.publishSite(siteId, domain, html);
       toast?.('Publish request sent', result?.message || 'The Worker accepted the publish request.', 'success');
+      return true;
     } catch (err) {
       toast?.('Publish failed', err?.message || 'The Worker did not accept the request.', 'error');
+      return false;
     } finally {
       if (btn) { btn.disabled = false; btn.textContent = label; }
     }
@@ -3251,8 +3259,11 @@ a{color:inherit}
   const _origPublish = window.publishCurrentWebsite;
   window.publishCurrentWebsite = async function () {
     window.spPublishStatus?.('Sending publish request...', 'info');
-    try { await _origPublish(); window.spPublishStatus?.('Publish request accepted. SSL will provision on the edge.', 'ok'); }
-    catch (e) { window.spPublishStatus?.(e?.message || 'Publish failed', 'err'); }
+    try {
+      const ok = await _origPublish();
+      if (ok === false) window.spPublishStatus?.('Publish failed', 'err');
+      else window.spPublishStatus?.('Publish request accepted. SSL will provision on the edge.', 'ok');
+    } catch (e) { window.spPublishStatus?.(e?.message || 'Publish failed', 'err'); }
   };
 
   /* ---------- 10e. Undo / redo history ---------- */
@@ -3378,15 +3389,20 @@ a{color:inherit}
       // SEO tags
       const favicon = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="%234f46e5"/><text x="16" y="22" font-size="18" text-anchor="middle" fill="white" font-family="sans-serif">' + (websiteState.brandName || 'W').charAt(0) + '</text></svg>');
       const _seo = websiteState.seo || {};
-      const seo = (_seo.title ? '<title>' + sparkEsc(_seo.title) + '</title>\n' : '') +
-        (_seo.description ? '<meta name="description" content="' + sparkEsc(_seo.description) + '">\n' : '') +
+      const seoTitle = sparkEsc(_seo.title || websiteState.brandName || 'Site');
+      const seoDesc = sparkEsc(_seo.description || websiteState.subheadline || websiteState.brandName || '');
+      // Replace the tags from the base generator so the head has one title and one description.
+      html = html.replace(/<title>[^<]*<\/title>/i, '<title>' + seoTitle + '</title>');
+      html = html.replace(/<meta name="description" content="[^"]*">/i, '<meta name="description" content="' + seoDesc + '">');
+      html = html.replace(/<meta property="og:title" content="[^"]*">/i, '<meta property="og:title" content="' + seoTitle + '">');
+      html = html.replace(/<meta property="og:description" content="[^"]*">/i, '<meta property="og:description" content="' + seoDesc + '">');
+      const seo = (_seo.title && !/<title>/i.test(html) ? '<title>' + seoTitle + '</title>\n' : '') +
+        (_seo.description && !/<meta name="description"/i.test(html) ? '<meta name="description" content="' + seoDesc + '">\n' : '') +
         (_seo.ogImage ? '<meta property="og:image" content="' + sparkEsc(_seo.ogImage) + '">\n' : '') +
-        '<meta property="og:title" content="' + sparkEsc(_seo.title || websiteState.brandName || 'Site') + '">\n' +
-        '<meta property="og:description" content="' + sparkEsc(_seo.description || '') + '">\n' +
         '<meta name="twitter:card" content="summary_large_image">\n'
         + '<meta name="robots" content="index, follow">\n'
         + '<meta name="theme-color" content="' + (websiteState.brandKit?.primary || '#4f46e5') + '">\n'
-        + '<link rel="icon" href="' + favicon + '">\n'
+        + (/<link rel="icon"/i.test(html) ? '' : '<link rel="icon" href="' + favicon + '">\n')
         + '<link rel="canonical" href="./">\n';
       html = html.replace('</head>', seo + '</head>');
       // perf budget warning
@@ -3958,34 +3974,61 @@ a{color:inherit}
     window.showCustomToastSystem?.('Exported', 'ZIP downloaded.', 'success');
   };
 
-  window.spSchedulePublish = function () {
+  window.spSchedulePublish = async function () {
+    const bridge = window.SparkWebster;
+    const toast = window.showCustomToastSystem;
+    if (!window.SparkFirebase?.auth?.currentUser) { toast?.('Sign in first', 'Scheduling needs a signed-in user.', 'error'); return; }
+    if (!bridge?.cloudflare?.workerUrl) { toast?.('Worker URL missing', 'Save your Cloudflare Worker URL in Domain Gateway first.', 'error'); return; }
+    const domain = ($('user-domain-display')?.textContent || '').trim();
+    if (!domain || domain === 'None mapped') { toast?.('No domain chosen', 'Check and pick a domain in Domain Gateway first.', 'error'); return; }
     const when = prompt('Publish in how many minutes? (0 = now)', '5');
     if (when === null) return;
     const mins = parseInt(when, 10);
-    if (isNaN(mins) || mins < 0) { window.showCustomToastSystem?.('Invalid', '', 'error'); return; }
-    if (mins === 0) { window.spMarkPublished?.(); window.showCustomToastSystem?.('Published', 'Now.', 'success'); return; }
-    window.showCustomToastSystem?.('Scheduled', 'Will publish in ' + mins + ' min (keep this tab open).', 'info');
-    setTimeout(() => { try { window.spMarkPublished?.(); window.showCustomToastSystem?.('Published', 'Scheduled publish done.', 'success'); } catch (e) {} }, mins * 60000);
+    if (isNaN(mins) || mins < 0) { toast?.('Invalid', 'Enter a number of minutes.', 'error'); return; }
+    const siteId = String(websiteState?.brandName || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'site';
+    const html = (typeof generateWebsiteRawHtmlString === 'function') ? generateWebsiteRawHtmlString() : '';
+    if (mins === 0) {
+      try {
+        const result = await bridge.publishSite(siteId, domain, html);
+        await window.spMarkPublished?.();
+        toast?.('Published', result?.message || 'The Worker published the site.', 'success');
+      } catch (e) { toast?.('Publish failed', e?.message || 'The Worker did not accept the request.', 'error'); }
+      return;
+    }
+    const publishAt = new Date(Date.now() + mins * 60000).toISOString();
+    try {
+      const res = await bridge.scheduleSite(siteId, domain, html, publishAt);
+      toast?.('Scheduled', 'The Worker will publish this site at ' + new Date(res.schedule.publishAt).toLocaleString() + '. You can close this tab.', 'success');
+    } catch (e) { toast?.('Schedule failed', e?.message || 'The Worker did not accept the schedule.', 'error'); }
   };
 
-  window.spRedirects = function () {
+  window.spRedirects = async function () {
+    const bridge = window.SparkWebster;
+    if (!bridge || typeof bridge.callCloudflare !== 'function') { window.showCustomToastSystem?.('Sign in', 'Sign in and connect a Worker first.', 'error'); return; }
+    const siteId = String(websiteState?.brandName || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'site';
     let list = [];
-    try { list = JSON.parse(localStorage.getItem('webster_redirects') || '[]'); } catch {}
-    const action = prompt('Redirects:\n' + (list.map((r, i) => (i + 1) + '. ' + r.from + ' -> ' + r.to + ' (' + r.code + ')').join('\n') || '(none)') + '\n\nType "add" to add, "del N" to delete, or blank to close:', '');
+    try {
+      const got = await bridge.callCloudflare('/api/redirects?siteId=' + encodeURIComponent(siteId));
+      list = Array.isArray(got.redirects) ? got.redirects : [];
+    } catch (e) { window.showCustomToastSystem?.('Redirects failed', e?.message || 'Could not load redirects.', 'error'); return; }
+    const action = prompt('Redirects for ' + siteId + ':\n' + (list.map((r, i) => (i + 1) + '. ' + r.from + ' -> ' + r.to + ' (' + r.code + ')').join('\n') || '(none)') + '\n\nType "add" to add, "del N" to delete, or blank to close:', '');
     if (!action) return;
     if (action === 'add') {
       const from = prompt('From path (e.g. /old):'); if (!from) return;
       const to = prompt('To path/URL:'); if (!to) return;
       const code = prompt('Status code (301 or 302):', '301');
-      list.push({ from, to, code: code === '302' ? 302 : 301 });
-      localStorage.setItem('webster_redirects', JSON.stringify(list));
-      window.showCustomToastSystem?.('Redirect added', from + ' -> ' + to, 'success');
+      try {
+        await bridge.callCloudflare('/api/redirects', { method: 'POST', body: JSON.stringify({ siteId, from, to, code: code === '302' ? 302 : 301 }) });
+        window.showCustomToastSystem?.('Redirect saved', from + ' -> ' + to, 'success');
+      } catch (e) { window.showCustomToastSystem?.('Redirect failed', e?.message || 'Could not save redirect.', 'error'); }
     } else if (action.startsWith('del')) {
       const n = parseInt(action.split(' ')[1], 10) - 1;
       if (isNaN(n) || n < 0 || n >= list.length) { window.showCustomToastSystem?.('Invalid index', '', 'error'); return; }
-      const r = list.splice(n, 1)[0];
-      localStorage.setItem('webster_redirects', JSON.stringify(list));
-      window.showCustomToastSystem?.('Deleted', r.from + ' -> ' + r.to, 'success');
+      const r = list[n];
+      try {
+        await bridge.callCloudflare('/api/redirects', { method: 'DELETE', body: JSON.stringify({ siteId, from: r.from }) });
+        window.showCustomToastSystem?.('Deleted', r.from + ' -> ' + r.to, 'success');
+      } catch (e) { window.showCustomToastSystem?.('Delete failed', e?.message || 'Could not delete redirect.', 'error'); }
     }
   };
 

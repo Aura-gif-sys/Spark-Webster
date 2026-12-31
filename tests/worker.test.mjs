@@ -448,3 +448,209 @@ test('import/url requires valid url', async () => {
     assert.equal(res.status, 400);
   } finally { restore(); }
 });
+
+// ---- Redirects and uptime ----
+
+function makeMockKV() {
+  const store = new Map();
+  return {
+    store,
+    async get(key) { return store.has(key) ? store.get(key) : null; },
+    async put(key, value) { store.set(key, String(value)); },
+    async delete(key) { store.delete(key); },
+    async list({ prefix = '' } = {}) {
+      return { keys: Array.from(store.keys()).filter((k) => k.startsWith(prefix)).map((name) => ({ name })) };
+    }
+  };
+}
+
+test('redirects API requires a token', async () => {
+  const kv = makeMockKV();
+  const req = new Request('https://w.example/api/redirects?siteId=s', { method: 'GET', headers: corsHeaders() });
+  const res = await worker.fetch(req, { ...ENV, SUBMISSIONS: kv });
+  assert.equal(res.status, 401);
+});
+
+test('redirects API add, list, update and delete', async () => {
+  const { token, restore } = await makeAuthToken('r1');
+  const kv = makeMockKV();
+  const env = { ...ENV, SUBMISSIONS: kv };
+  const call = (method, body) => worker.fetch(new Request('https://w.example/api/redirects', {
+    method, headers: corsHeaders({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }),
+    body: body ? JSON.stringify(body) : undefined
+  }), env);
+  try {
+    // from is normalized to start with a slash.
+    let res = await call('POST', { siteId: 's', from: 'old', to: '/new', code: 301 });
+    assert.equal(res.status, 200);
+    let body = await res.json();
+    assert.deepEqual(body.redirects, [{ from: '/old', to: '/new', code: 301 }]);
+
+    const listed = await worker.fetch(new Request('https://w.example/api/redirects?siteId=s', {
+      method: 'GET', headers: corsHeaders({ Authorization: 'Bearer ' + token })
+    }), env);
+    assert.equal(listed.status, 200);
+    assert.equal((await listed.json()).redirects.length, 1);
+
+    // Same from replaces the rule and accepts 302.
+    res = await call('POST', { siteId: 's', from: '/old', to: 'https://example.com/new', code: 302 });
+    body = await res.json();
+    assert.deepEqual(body.redirects, [{ from: '/old', to: 'https://example.com/new', code: 302 }]);
+
+    // Unsafe target is rejected.
+    res = await call('POST', { siteId: 's', from: '/x', to: 'javascript:alert(1)' });
+    assert.equal(res.status, 400);
+
+    res = await call('DELETE', { siteId: 's', from: '/old' });
+    assert.equal(res.status, 200);
+    assert.deepEqual((await res.json()).redirects, []);
+  } finally { restore(); }
+});
+
+test('published site serves a redirect from KV', async () => {
+  const kv = makeMockKV();
+  await kv.put('html:site1', '<html>home</html>');
+  await kv.put('redirects:site1', JSON.stringify([{ from: '/old', to: '/new', code: 302 }]));
+  const env = { ...ENV, SUBMISSIONS: kv };
+
+  const redirect = await worker.fetch(new Request('https://w.example/s/site1/old', { method: 'GET' }), env);
+  assert.equal(redirect.status, 302);
+  assert.equal(redirect.headers.get('Location'), '/new');
+
+  const page = await worker.fetch(new Request('https://w.example/s/site1/other', { method: 'GET' }), env);
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /home/);
+});
+
+test('custom domain serves a redirect from KV', async () => {
+  const kv = makeMockKV();
+  await kv.put('domain:shop.example.com', 'site2');
+  await kv.put('redirects:site2', JSON.stringify([{ from: '/promo', to: 'https://example.com/sale', code: 301 }]));
+  const req = new Request('https://w.example/promo', { method: 'GET', headers: { Host: 'shop.example.com' } });
+  const res = await worker.fetch(req, { ...ENV, SUBMISSIONS: kv });
+  assert.equal(res.status, 301);
+  assert.equal(res.headers.get('Location'), 'https://example.com/sale');
+});
+
+test('uptime check rejects bad or private URLs', async () => {
+  for (const u of ['not-a-url', 'http://localhost/x', 'http://127.0.0.1/x', 'http://169.254.169.254/latest/meta-data/']) {
+    const req = new Request('https://w.example/api/uptime/check?url=' + encodeURIComponent(u), { method: 'GET', headers: corsHeaders() });
+    const res = await worker.fetch(req, ENV);
+    assert.equal(res.status, 400, u);
+  }
+});
+
+test('uptime check reports status and errors', async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('down.example')) throw new Error('network down');
+    return new Response(null, { status: 204 });
+  };
+  try {
+    let req = new Request('https://w.example/api/uptime/check?url=' + encodeURIComponent('https://example.com'), { method: 'GET', headers: corsHeaders() });
+    let res = await worker.fetch(req, ENV);
+    assert.equal(res.status, 200);
+    let body = await res.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.status, 204);
+    assert.equal(typeof body.ms, 'number');
+
+    req = new Request('https://w.example/api/uptime/check?url=' + encodeURIComponent('https://down.example'), { method: 'GET', headers: corsHeaders() });
+    res = await worker.fetch(req, ENV);
+    assert.equal(res.status, 200);
+    body = await res.json();
+    assert.equal(body.ok, false);
+    assert.match(body.error, /network down/);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+// ---- Scheduled publish ----
+
+test('schedule API requires a token', async () => {
+  const req = new Request('https://w.example/api/sites/schedule?siteId=s', { method: 'GET', headers: corsHeaders() });
+  const res = await worker.fetch(req, { ...ENV, SUBMISSIONS: makeMockKV() });
+  assert.equal(res.status, 401);
+});
+
+test('schedule API validates input and stores the schedule', async () => {
+  const { token, restore } = await makeAuthToken('sc1');
+  const kv = makeMockKV();
+  const env = { ...ENV, SUBMISSIONS: kv };
+  const call = (method, body) => worker.fetch(new Request('https://w.example/api/sites/schedule', {
+    method, headers: corsHeaders({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }),
+    body: body ? JSON.stringify(body) : undefined
+  }), env);
+  try {
+    let res = await call('POST', { siteId: 's', domain: 'shop.example.com', publishAt: 'not-a-date' });
+    assert.equal(res.status, 400);
+    res = await call('POST', { siteId: 's', publishAt: new Date(Date.now() + 60000).toISOString() });
+    assert.equal(res.status, 400);
+
+    const publishAt = new Date(Date.now() + 60000).toISOString();
+    res = await call('POST', { siteId: 's', domain: 'shop.example.com', html: '<html>later</html>', publishAt });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.schedule.siteId, 's');
+    assert.equal(body.schedule.publishAt, publishAt);
+
+    const listed = await worker.fetch(new Request('https://w.example/api/sites/schedule?siteId=s', {
+      method: 'GET', headers: corsHeaders({ Authorization: 'Bearer ' + token })
+    }), env);
+    assert.equal(listed.status, 200);
+    assert.equal((await listed.json()).schedule.domain, 'shop.example.com');
+  } finally { restore(); }
+});
+
+test('cron publishes due schedules and leaves future ones', async () => {
+  const kv = makeMockKV();
+  const env = { ...ENV, SUBMISSIONS: kv };
+  const past = new Date(Date.now() - 60000).toISOString();
+  const future = new Date(Date.now() + 600000).toISOString();
+  await kv.put('schedule:due', JSON.stringify({ siteId: 'due', domain: 'due.example.com', publishAt: past }));
+  await kv.put('schedulehtml:due', '<html>due site</html>');
+  await kv.put('schedule:later', JSON.stringify({ siteId: 'later', domain: 'later.example.com', publishAt: future }));
+  await kv.put('schedulehtml:later', '<html>later site</html>');
+
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(null, { status: 204 });
+  try { await worker.scheduled({}, env, {}); } finally { globalThis.fetch = realFetch; }
+
+  assert.equal(await kv.get('html:due'), '<html>due site</html>');
+  assert.equal(await kv.get('domain:due.example.com'), 'due');
+  assert.equal(kv.store.has('schedule:due'), false);
+  assert.equal(kv.store.has('schedulehtml:due'), false);
+  assert.equal(await kv.get('html:later'), null);
+  assert.ok(kv.store.has('schedule:later'));
+
+  const page = await worker.fetch(new Request('https://w.example/', { method: 'GET', headers: { Host: 'due.example.com' } }), env);
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /due site/);
+});
+
+test('every-minute cron runs schedules only and 6-hour cron runs uptime only', async () => {
+  const makeEnv = async () => {
+    const kv = makeMockKV();
+    const past = new Date(Date.now() - 60000).toISOString();
+    await kv.put('schedule:due', JSON.stringify({ siteId: 'due', domain: 'due.example.com', publishAt: past }));
+    await kv.put('schedulehtml:due', '<html>due site</html>');
+    await kv.put('uptime:u1', 'https://example.com');
+    return { kv, env: { ...ENV, SUBMISSIONS: kv } };
+  };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(null, { status: 204 });
+  try {
+    // Every-minute cron: publishes the site, does not run uptime checks.
+    const a = await makeEnv();
+    await worker.scheduled({ cron: '* * * * *' }, a.env, {});
+    assert.equal(await a.kv.get('html:due'), '<html>due site</html>');
+    assert.equal(a.kv.store.has('schedule:due'), false);
+    assert.equal(a.kv.store.has('uptimeresult:uptime:u1'), false);
+
+    // 6-hour cron: runs uptime checks, does not publish the site.
+    const b = await makeEnv();
+    await worker.scheduled({ cron: '0 */6 * * *' }, b.env, {});
+    assert.equal(await b.kv.get('html:due'), null);
+    assert.ok(b.kv.store.has('schedule:due'));
+    assert.ok(b.kv.store.has('uptimeresult:uptime:u1'));
+  } finally { globalThis.fetch = realFetch; }
+});
