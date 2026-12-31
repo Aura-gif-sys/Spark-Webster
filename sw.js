@@ -32,7 +32,10 @@ self.addEventListener('fetch', (e) => {
           caches.open(CACHE).then((c) => c.put(req, res.clone())).catch(() => {});
           return res;
         })
-        .catch(() => caches.match('/index.html'))
+        .catch(() => caches.match('/index.html').then((cached) => cached || new Response(
+          '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Offline</title></head><body style="font-family:sans-serif;padding:2rem;text-align:center"><h1>You are offline</h1><p>Webster will be available again when your connection returns.</p></body></html>',
+          { headers: { 'Content-Type': 'text/html' } }
+        )))
     );
     return;
   }

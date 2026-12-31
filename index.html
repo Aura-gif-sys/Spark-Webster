@@ -2641,11 +2641,24 @@ window.SparkWebster = {
     const user = window.SparkFirebase?.auth?.currentUser;
     if (!user) throw new Error("Please sign in first.");
     const token = await user.getIdToken();
-    const response = await fetch(this.cloudflare.workerUrl + "/api/ai/chat", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
-      body: JSON.stringify({ messages, ...options, stream: true })
-    });
+    let response;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 20000);
+      try {
+        response = await fetch(this.cloudflare.workerUrl + "/api/ai/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
+          body: JSON.stringify({ messages, ...options, stream: true }),
+          signal: controller.signal
+        });
+        clearTimeout(timeoutId);
+        break;
+      } catch (err) {
+        clearTimeout(timeoutId);
+        if (attempt === 1) throw new Error("The AI service did not respond in time. Please try again.");
+      }
+    }
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));
       throw new Error(data.error || `Cloudflare request failed (${response.status})`);
