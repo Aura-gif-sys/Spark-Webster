@@ -6,6 +6,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="color-scheme" content="dark">
     <meta name="theme-color" content="#06090f">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="apple-touch-icon" href="/icon.svg">
     <title>Webster</title>
     <!-- Tailwind CSS for UI Layout Framework -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -4730,6 +4732,41 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
 });
+</script>
+
+<!-- PWA update prompt -->
+<div id="pwa-update-banner" class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-[60] bg-[#0e1320] border border-[rgba(120,170,255,.3)] rounded-2xl px-4 py-3 shadow-2xl flex items-center gap-3 text-xs text-zinc-200 backdrop-blur-xl">
+  <span>A new version of Webster is available.</span>
+  <button id="pwa-update-btn" class="px-3 py-1.5 rounded-full bg-[#4e9fff] text-[#06090f] font-semibold">Update</button>
+  <button id="pwa-update-dismiss" class="px-2 py-1.5 text-zinc-400 hover:text-white">Later</button>
+</div>
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js').then((reg) => {
+        reg.addEventListener('updatefound', () => {
+          const nw = reg.installing;
+          if (!nw) return;
+          nw.addEventListener('statechange', () => {
+            if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+              document.getElementById('pwa-update-banner').classList.remove('hidden');
+            }
+          });
+        });
+      }).catch(() => {});
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        window.location.reload();
+      });
+    });
+    document.getElementById('pwa-update-btn').addEventListener('click', () => {
+      navigator.serviceWorker.getRegistration().then((reg) => {
+        if (reg && reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+      });
+    });
+    document.getElementById('pwa-update-dismiss').addEventListener('click', () => {
+      document.getElementById('pwa-update-banner').classList.add('hidden');
+    });
+  }
 </script>
 
 </body>
