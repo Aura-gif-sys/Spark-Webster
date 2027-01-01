@@ -6111,7 +6111,7 @@ document.addEventListener('DOMContentLoaded', function () {
   function renderNav(pd, page) {
     const links = arr(pd.nav).map((n) => '<a href="' + esc(hrefFor(n.path)) + '"' + (n.path === page.path ? ' aria-current="page" style="color:var(--ink)"' : '') + '>' + esc(n.label) + '</a>').join('');
     const contact = pd.pages.find((p) => p.path === '/contact') || pd.pages.find((p) => p.path !== page.path && p.path !== '/');
-    return '<nav class="nav"><div class="nav-wrap"><a class="brand" href="index.html"><i></i>' + esc(pd.brandName) + '</a><div class="nav-links">' + links + '</div>'
+    return '<a class="skip-link" href="#main">Skip to content</a><nav class="nav"><div class="nav-wrap"><a class="brand" href="index.html"><i></i>' + esc(pd.brandName) + '</a><div class="nav-links">' + links + '</div>'
       + (contact ? '<a class="btn btn-sm" href="' + esc(hrefFor(contact.path)) + '">' + esc(contact.path === '/contact' ? 'Contact' : (contact.title || 'Explore')) + '</a>' : '<a class="btn btn-sm" href="index.html#top">Home</a>')
       + '</div></nav>';
   }
@@ -6181,7 +6181,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!/<title>/i.test(head)) head = '<title>' + esc(title) + '</title>' + head;
     const styleTag = inline ? '<style>' + shell.css + '</style>' : '<link rel="stylesheet" href="assets/styles.css">';
     return '<!DOCTYPE html>\n' + shell.htmlOpen + '\n<head>' + head + '\n' + styleTag + '\n</head>\n<body>\n'
-      + renderNav(pd, page) + '\n' + renderSections(pd, page) + '\n' + renderFooter(pd)
+      + renderNav(pd, page) + '\n<main id="main">' + renderSections(pd, page) + '</main>\n' + renderFooter(pd)
       + '\n' + shell.runtime + '\n</body>\n</html>';
   }
 
