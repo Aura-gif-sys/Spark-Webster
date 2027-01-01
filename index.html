@@ -6165,7 +6165,8 @@ document.addEventListener('DOMContentLoaded', function () {
       .replace(/<title>[\s\S]*?<\/title>/i, '<title>' + esc(title) + '</title>')
       .replace(/<meta name="description" content="[^"]*"/i, '<meta name="description" content="' + esc(desc) + '"')
       .replace(/<meta property="og:title" content="[^"]*"/i, '<meta property="og:title" content="' + esc(title) + '"')
-      .replace(/<meta property="og:description" content="[^"]*"/i, '<meta property="og:description" content="' + esc(desc) + '"');
+      .replace(/<meta property="og:description" content="[^"]*"/i, '<meta property="og:description" content="' + esc(desc) + '"')
+      .replace(/<link rel="canonical" href="\.\/">/i, '<link rel="canonical" href="' + esc(fileFor(page.path)) + '">');
     if (!/<title>/i.test(head)) head = '<title>' + esc(title) + '</title>' + head;
     const styleTag = inline ? '<style>' + shell.css + '</style>' : '<link rel="stylesheet" href="assets/styles.css">';
     return '<!DOCTYPE html>\n' + shell.htmlOpen + '\n<head>' + head + '\n' + styleTag + '\n</head>\n<body>\n'
@@ -6306,14 +6307,18 @@ document.addEventListener('DOMContentLoaded', function () {
       Array.from(h.matchAll(/href="([^"]+)"/g)).map((m) => m[1]).forEach((u) => {
         if (!u || u.charAt(0) === '#' || /^(mailto:|tel:|data:)/i.test(u) || /^https?:\/\//i.test(u)) return;
         const target = u.split('#')[0].split('?')[0];
-        if (!target) return;
+        if (!target || target === '.' || target === './' || target === '/') return;
         if (!names.has(target)) issues.push({ level: 'error', file: f.name, message: 'Broken link: ' + u + ' (not in the build).' });
       });
       const ids = {};
       Array.from(h.matchAll(/\sid="([^"]+)"/g)).forEach((m) => { ids[m[1]] = (ids[m[1]] || 0) + 1; });
       Object.keys(ids).forEach((id) => { if (ids[id] > 1) issues.push({ level: 'error', file: f.name, message: 'Duplicate id: ' + id + '.' }); });
-      Array.from(h.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)).forEach((m) => {
-        const code = m[1].trim();
+      Array.from(h.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/gi)).forEach((m) => {
+        const attrs = m[1] || '';
+        const code = (m[2] || '').trim();
+        if (/src=/.test(attrs)) return;
+        // Skip data blocks such as JSON-LD. Check only real scripts.
+        if (/\btype=/.test(attrs) && !/type="(?:text\/javascript|application\/javascript|module)"/i.test(attrs)) return;
         if (!code || /\b(import|export)\s/.test(code)) return;
         try { new Function(code); } catch (e) { issues.push({ level: 'error', file: f.name, message: 'Script error: ' + (e.message || 'syntax error') + '.' }); }
       });
