@@ -40,3 +40,10 @@ test('offline restore picks the newest draft and flush keeps newer cloud state',
   assert.match(html, /candidates\.sort\(\(a, b\) => \(b\.ts - a\.ts\) \|\| \(b\.priority - a\.priority\)\)/);
   assert.match(html, /cloudTs > queuedTs/);
 });
+
+test('domain step one and buy action use the Cloudflare registrations link', () => {
+  const link = 'https://dash.cloudflare.com/bb5fe531b7c3cc1920b379299f901b51/domains/registrations';
+  assert.ok(html.includes(link));
+  const count = html.split(link).length - 1;
+  assert.ok(count >= 2, 'link should appear in the step one anchor and in spBuyDomain');
+});

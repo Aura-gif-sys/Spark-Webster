@@ -1805,6 +1805,9 @@ footer { background:rgba(10,10,10,.92)!important; border-color:#1a1a1a!important
                                 <span id="domain-pending-text">Waiting for the Cloudflare purchase.</span>
                                 <button type="button" onclick="window.spCheckPendingDomain()" class="sp-btn sp-btn-ghost !h-7">Check again</button>
                             </div>
+                            <a href="https://dash.cloudflare.com/bb5fe531b7c3cc1920b379299f901b51/domains/registrations" target="_blank" rel="noopener" class="inline-flex items-center justify-center gap-1.5 w-full sm:w-auto bg-orange-600 hover:bg-orange-500 text-white text-xs font-semibold px-4 py-2.5 oneui-squircle-sm oneui-transition shadow-sm" aria-label="Open Cloudflare Domains to buy a domain or pick an existing one">
+                                Open Cloudflare Domains (buy or pick an existing domain)
+                            </a>
                         </div>
 
                         <div id="domain-search-placeholder" class="py-6 border border-dashed border-zinc-800 oneui-squircle-lg text-center text-zinc-600 text-xs px-4">
@@ -5640,13 +5643,12 @@ document.addEventListener('DOMContentLoaded', function () {
     const name = String(domain || '').trim().toLowerCase();
     if (!name) { const typed = prompt('Domain to buy (for example mybrand.com):'); if (!typed) return; return window.spBuyDomain(typed); }
     if (!window.SparkFirebase?.auth?.currentUser) { window.showNotification?.('Sign in first.', 'error'); return; }
-    const returnUrl = window.location.origin + window.location.pathname + '?domain_purchased=' + encodeURIComponent(name);
-    const cfUrl = 'https://dash.cloudflare.com/registrar/search?domain=' + encodeURIComponent(name) + '&return_to=' + encodeURIComponent(returnUrl);
+    const cfUrl = 'https://dash.cloudflare.com/bb5fe531b7c3cc1920b379299f901b51/domains/registrations';
     try { localStorage.setItem('webster_pending_domain', name); } catch (e) {}
     window.spShowPendingDomain?.(name);
     const opened = window.open(cfUrl, '_blank', 'noopener');
-    if (!opened) { toast('Popup blocked', 'Open Cloudflare Registrar and search for ' + name + '. Then use Check again here.', 'error'); return; }
-    toast('Buy domain', 'Finish the purchase in the Cloudflare tab. This page checks again when you come back.', 'info');
+    if (!opened) { toast('Popup blocked', 'Open Cloudflare Domains, find or buy ' + name + ', then use Check again here.', 'error'); return; }
+    toast('Buy domain', 'In Cloudflare Domains, find or buy ' + name + '. This page checks again when you come back.', 'info');
   };
 
   window.spShowPendingDomain = function (name) {
