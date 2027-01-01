@@ -2077,7 +2077,7 @@ footer { background:rgba(10,10,10,.92)!important; border-color:#1a1a1a!important
                             <div class="p-4 bg-[#101012] border border-zinc-800 rounded-xl">
                                 <h3 class="text-xs font-mono font-bold text-indigo-400 uppercase tracking-wider mb-1.5">🛡️ Privacy Disclosure Policy</h3>
                                 <p class="text-xs text-zinc-400 leading-relaxed">
-                                    Webster utilizes client authentication parameters and real-time Firestore database clusters exclusively to synchronize layout configuration metrics. No personal identity profile logs are tracked or commercialized. Your data nodes remain bounded inside security access networks.
+                                    We use your account to save your sites and settings. We do not sell your data. Your content stays in your account and is only shared when you publish or share a link.
                                 </p>
                             </div>
 
@@ -4010,7 +4010,7 @@ a{color:inherit}
           const res = await fetch(workerUrl + '/api/images/upload', {
             method: 'POST',
             headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token},
-            body: JSON.stringify({data: dataUrl, siteId: (window.websiteState?.siteId || 'site')})
+            body: JSON.stringify({data: dataUrl, siteId: (typeof _siteId === 'function' ? _siteId() : 'site')})
           });
           const j = await res.json().catch(() => ({}));
           if (res.ok && j && j.url) {
@@ -5568,7 +5568,7 @@ document.addEventListener('DOMContentLoaded', function () {
       const rows = [keys.join(',')].concat(list.map((s) => keys.map((k) => {
         let v = k in (s.fields || {}) ? s.fields[k] : s[k];
         v = (v === null || v === undefined) ? '' : String(v);
-        return '"' + v.replace(/"/g, '""') + '"';
+        return '"' + v.split('"').join('""') + '"';
       }).join(',')));
       const blob = new Blob([rows.join('\n')], {type: 'text/csv'});
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'forms-' + formsFolder + '.csv'; a.click(); URL.revokeObjectURL(a.href);
