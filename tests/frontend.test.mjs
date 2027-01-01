@@ -47,3 +47,10 @@ test('domain step one and buy action use the Cloudflare registrations link', () 
   const count = html.split(link).length - 1;
   assert.ok(count >= 2, 'link should appear in the step one anchor and in spBuyDomain');
 });
+
+test('Kinetix template copies AI content into its motion HTML', () => {
+  assert.match(html, /function spApplySpecToKinetixHtml\(html, spec, color\)/);
+  assert.match(html, /spApplySpecToKinetixHtml\(custom\.data\.html, spec, color\)/);
+  assert.match(html, /websiteState\.templateKey = 'kinetix'/);
+  assert.ok(!html.includes("fetch('./kinetix')"));
+});

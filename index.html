@@ -3632,6 +3632,117 @@ a{color:inherit}
     try { return JSON.parse(s); } catch { throw new Error('The AI reply was not valid JSON. Try again.'); }
   }
 
+  function spEscapeHtmlText(v) {
+    return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+  }
+
+  // Apply the AI copy to the Kinetix motion starter while keeping its animation, layout, and scripts.
+  function spApplySpecToKinetixHtml(html, spec, color) {
+    try {
+      if (typeof DOMParser !== 'function' || !html) return html;
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      if (!doc || !doc.documentElement) return html;
+      const text = (v) => (typeof v === 'string' ? v.trim() : '');
+      const list = (v) => (Array.isArray(v) ? v : []);
+      const brand = text(spec.brandName);
+      const headline = text(spec.headline);
+      const subheadline = text(spec.subheadline);
+      const cta = text(spec.ctaText);
+
+      if (brand) {
+        const brandEl = doc.querySelector('.brand');
+        if (brandEl) {
+          brandEl.textContent = brand;
+          const dot = doc.createElement('span');
+          dot.className = 'dot';
+          dot.textContent = '.';
+          brandEl.appendChild(dot);
+        }
+        const titleEl = doc.querySelector('title');
+        if (titleEl) titleEl.textContent = brand + (headline ? ' — ' + headline : '');
+      }
+      if (headline) {
+        const heroTitle = doc.querySelector('.hero-title');
+        if (heroTitle) {
+          const words = headline.split(/\s+/).filter(Boolean).slice(0, 14);
+          const mid = Math.max(1, Math.ceil(words.length / 2));
+          const line = (arr, accentFirst) => arr.map((w, i) => '<span class="word' + (accentFirst && i === 0 ? ' accent' : '') + '">' + spEscapeHtmlText(w) + '</span>').join(' ');
+          heroTitle.innerHTML = '<span class="line">' + line(words.slice(0, mid), false) + '</span>'
+            + '<span class="line">' + line(words.slice(mid), true) + '</span>';
+        }
+      }
+      if (subheadline) {
+        const heroSub = doc.querySelector('.hero-sub');
+        if (heroSub) heroSub.textContent = subheadline;
+      }
+      if (cta) {
+        const heroCta = doc.querySelector('.hero-actions .btn-primary');
+        if (heroCta) heroCta.textContent = cta;
+        const navCta = doc.querySelector('.nav .btn-pill');
+        if (navCta) navCta.textContent = cta;
+      }
+      const links = list(spec.links).map(text).filter(Boolean).slice(0, 3);
+      if (links.length) {
+        const navLinks = doc.querySelector('.nav-links');
+        if (navLinks) {
+          const hrefs = ['#showcase', '#horizontal', '#specs'];
+          navLinks.innerHTML = links.map((label, i) => '<a href="' + hrefs[i % hrefs.length] + '" data-scroll>' + spEscapeHtmlText(label) + '</a>').join('');
+        }
+      }
+
+      const features = list(spec.features).map((it) => ({ title: text(it && it.title), desc: text(it && it.desc) })).filter((it) => it.title || it.desc);
+      if (features.length) {
+        const cards = Array.from(doc.querySelectorAll('.bento-grid .card'));
+        cards.forEach((card, i) => {
+          if (i >= features.length) { card.style.display = 'none'; return; }
+          card.style.display = '';
+          const h3 = card.querySelector('h3'); if (h3) h3.textContent = features[i].title || ('Feature ' + (i + 1));
+          const p = card.querySelector('p'); if (p) p.textContent = features[i].desc || '';
+          const badge = card.querySelector('.badge'); if (badge) badge.textContent = 'FEATURE 0' + (i + 1);
+        });
+      }
+
+      const pricing = list(spec.pricing).map((it) => ({ name: text(it && it.name), price: text(it && it.price), desc: text(it && it.desc) })).filter((it) => it.name || it.desc);
+      if (pricing.length) {
+        const head = doc.querySelector('.horizontal-head h2');
+        if (head && text(spec.pricingTitle)) head.textContent = text(spec.pricingTitle);
+        const panels = Array.from(doc.querySelectorAll('.horizontal-track .panel'));
+        panels.forEach((panel, i) => {
+          if (i >= pricing.length) { panel.style.display = 'none'; return; }
+          panel.style.display = '';
+          const h3 = panel.querySelector('h3'); if (h3) h3.textContent = pricing[i].name + (pricing[i].price ? ' · ' + pricing[i].price : '');
+          const p = panel.querySelector('p'); if (p && pricing[i].desc) p.textContent = pricing[i].desc;
+        });
+      }
+
+      const products = list(spec.products).map((it) => ({ name: text(it && it.name), price: text(it && it.price), desc: text(it && it.desc) })).filter((it) => it.name || it.desc);
+      if (products.length) {
+        const head = doc.querySelector('.specs-section .section-head h2');
+        if (head && text(spec.productsTitle)) head.textContent = text(spec.productsTitle);
+        const rows = Array.from(doc.querySelectorAll('.spec-list .spec-row'));
+        rows.forEach((row, i) => {
+          if (i >= products.length) { row.style.display = 'none'; return; }
+          row.style.display = '';
+          const strong = row.querySelector('strong'); if (strong) strong.textContent = products[i].name + (products[i].price ? ' — ' + products[i].price : '');
+          const span = row.querySelector('span'); if (span && products[i].desc) span.textContent = products[i].desc;
+        });
+      }
+
+      if (text(spec.footerCopyright)) {
+        const foot = doc.querySelector('.footer-inner span');
+        if (foot) foot.textContent = text(spec.footerCopyright);
+      }
+
+      const accents = { indigo: '#6366f1', emerald: '#10b981', amber: '#f59e0b', rose: '#f43f5e' };
+      const accent = accents[color] || '#ff5e3a';
+      doc.documentElement.style.setProperty('--accent', accent);
+      doc.documentElement.style.setProperty('--accent-2', '#8b5cf6');
+      return '<!DOCTYPE html>\n' + doc.documentElement.outerHTML;
+    } catch (e) {
+      return html;
+    }
+  }
+
   function spApplyAiSpec(spec, theme, color) {
     const text = (v) => (typeof v === 'string' ? v.trim() : '');
     const list = (v) => (Array.isArray(v) ? v : []);
@@ -3678,6 +3789,9 @@ a{color:inherit}
       const socials = list(spec.socials).map(text).filter(Boolean).slice(0, 5);
       if (socials.length) footer.data.socials = socials;
     }
+    // Custom starter templates (Kinetix) keep their motion HTML. Rewrite its copy from the AI spec.
+    const custom = (websiteState.sections || []).find((s) => s && s.type === 'custom' && s.data && typeof s.data.html === 'string' && (s.id === 'kinetix' || websiteState.templateKey === 'kinetix'));
+    if (custom) custom.data.html = spApplySpecToKinetixHtml(custom.data.html, spec, color);
   }
 
   window.triggerAiGeneration = async function () {
@@ -3977,16 +4091,18 @@ a{color:inherit}
     const key = sel ? sel.value : '';
     if (key === 'kinetix') {
       spSnapshot();
-      fetch('./kinetix').then((r) => r.text()).then((html) => {
+      fetch('./kinetix.html').then((r) => { if (!r.ok) throw new Error('Could not load the Kinetix template.'); return r.text(); }).then((html) => {
         websiteState.brandName = 'Kinetix';
+        websiteState.templateKey = 'kinetix';
         websiteState.sections = [{ id: 'kinetix', type: 'custom', visible: true, emoji: '🎬', data: { html } }];
         renderActiveComponentManagerStack(); compileWebsitePreviewCanvas();
-        window.showCustomToastSystem?.('Template applied', 'Kinetix motion starter loaded.', 'success');
+        window.showCustomToastSystem?.('Template applied', 'Kinetix motion starter loaded. Write your idea and press Synthesize Blocks to fill it with your content.', 'success');
       }).catch((e) => window.showCustomToastSystem?.('Load failed', e?.message || '', 'error'));
       return;
     }
     if (!key || !spTemplates[key]) { window.showCustomToastSystem?.('Pick a template', 'Choose a starter template first.', 'error'); return; }
     spSnapshot();
+    websiteState.templateKey = key;
     const t = spTemplates[key];
     spApplyTemplateData(t);
     renderActiveComponentManagerStack();

@@ -112,4 +112,73 @@ test.describe('Domain and AI provider flows', () => {
     expect(result.ok2).toBe(true);
     expect(result.second).toBe('Cloud Newer');
   });
+
+  test('Kinetix template uses the AI-generated content instead of its fixed starter copy', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForTimeout(1800);
+    await page.evaluate(async () => {
+      const sel = document.getElementById('builder-template-selector');
+      sel.value = 'kinetix';
+      window.spApplyTemplate();
+    });
+    await page.waitForFunction(() => websiteState.templateKey === 'kinetix' && websiteState.sections[0]?.data?.html);
+    const result = await page.evaluate(async () => {
+      const spec = {
+        brandName: 'Prompt Brand',
+        logo: 'Prompt Brand',
+        links: ['Home', 'Menu', 'Visit'],
+        headline: 'Fresh bread every morning',
+        subheadline: 'A small bakery in your town.',
+        ctaText: 'Order now',
+        featuresTitle: 'What we bake',
+        features: [
+          { title: 'Sourdough', desc: 'Slow bread.' },
+          { title: 'Pastries', desc: 'Fresh each day.' },
+          { title: 'Cakes', desc: 'For every party.' }
+        ],
+        pricingTitle: 'Bakery boxes',
+        pricing: [
+          { name: 'Starter box', price: '$18', desc: 'Bread and pastries.' },
+          { name: 'Family box', price: '$34', desc: 'More bread for home.' },
+          { name: 'Party box', price: '$60', desc: 'Cakes and treats.' }
+        ],
+        productsTitle: 'Today at the counter',
+        products: [
+          { name: 'Country loaf', price: '$6', desc: 'Baked at six.' },
+          { name: 'Butter croissant', price: '$4', desc: 'Flaky and warm.' },
+          { name: 'Berry tart', price: '$5', desc: 'With fresh berries.' }
+        ],
+        footerCopyright: '© 2027 Prompt Brand',
+        socials: ['Instagram', 'Facebook']
+      };
+      const raw = JSON.stringify(spec);
+      window.SparkWebster.aiReady = () => true;
+      window.SparkWebster.aiChatStream = async (...args) => {
+        const cb = args[args.length - 1];
+        if (typeof cb === 'function') cb(raw);
+        return raw;
+      };
+      document.getElementById('builder-prompt-input').value = 'A small bakery with fresh bread';
+      await window.triggerAiGeneration();
+      const html = websiteState.sections[0].data.html;
+      return {
+        brand: websiteState.brandName,
+        hasBrand: html.includes('Prompt Brand'),
+        hasHeadline: html.includes('Fresh') && html.includes('bread'),
+        hasFeature: html.includes('Sourdough') && html.includes('Slow bread.'),
+        hasPricing: html.includes('Starter box') && html.includes('$18'),
+        hasProduct: html.includes('Country loaf') && html.includes('$6'),
+        hasFooter: html.includes('2027 Prompt Brand'),
+        keepsMotion: html.includes('gsap') && html.includes('lenis')
+      };
+    });
+    expect(result.brand).toBe('Prompt Brand');
+    expect(result.hasBrand).toBe(true);
+    expect(result.hasHeadline).toBe(true);
+    expect(result.hasFeature).toBe(true);
+    expect(result.hasPricing).toBe(true);
+    expect(result.hasProduct).toBe(true);
+    expect(result.hasFooter).toBe(true);
+    expect(result.keepsMotion).toBe(true);
+  });
 });
