@@ -1252,3 +1252,13 @@ test('AI usage counts only valid requests that are sent', async () => {
     globalThis.fetch = realFetch;
   }
 });
+
+test('netlify deploy endpoint requires auth', async () => {
+  const req = new Request('https://w.example/api/deploy/netlify', {
+    method: 'POST', headers: corsHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ token: 't', name: 'site', files: [{ name: 'index.html', content: '<h1>hi</h1>' }] })
+  });
+  const res = await worker.fetch(req, ENV);
+  assert.equal(res.status, 401);
+  assert.equal(res.headers.get('Access-Control-Allow-Origin'), ORIGIN);
+});

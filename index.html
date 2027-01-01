@@ -1959,6 +1959,17 @@ footer { background:rgba(10,10,10,.92)!important; border-color:#1a1a1a!important
 
                         <div class="bg-[#101012] p-4 sm:p-6 oneui-squircle-lg border border-zinc-800/80 shadow-sm space-y-3">
                             <div class="flex items-center justify-between">
+                                <h3 class="text-xs font-mono font-bold text-zinc-300 uppercase tracking-wider">App updates</h3>
+                                <div class="flex gap-2">
+                                    <a href="https://github.com/Aura-gif-sys/Spark-Webster" target="_blank" rel="noopener" class="sp-btn sp-btn-ghost !h-7">Open GitHub</a>
+                                    <button onclick="window.spCheckForUpdates()" class="sp-btn sp-btn-ghost !h-7">Check for updates</button>
+                                </div>
+                            </div>
+                            <div id="sp-update-status" class="text-xs text-zinc-400">Current version: <span id="sp-current-version" class="font-mono text-zinc-200"></span></div>
+                        </div>
+
+                        <div class="bg-[#101012] p-4 sm:p-6 oneui-squircle-lg border border-zinc-800/80 shadow-sm space-y-3">
+                            <div class="flex items-center justify-between">
                                 <h3 class="text-xs font-mono font-bold text-zinc-300 uppercase tracking-wider">Analytics</h3>
                                 <button onclick="window.spLoadAnalytics()" class="sp-btn sp-btn-ghost !h-7">Refresh</button>
                             </div>
@@ -6664,7 +6675,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const pd = getPlan();
     if (!pd) { toast('No build', 'Build the site with AI first.', 'error'); return; }
     const list = loadVersions();
-    list.unshift({ label: pd.brandName + ' v' + (list.length + 1), time: new Date().toLocaleString(), pages: pd.pages.length, plan: JSON.stringify(pd), state: JSON.stringify(st()) });
+    list.unshift({ label: pd.brandName + ' v' + (list.length + 1), time: new Date().toLocaleString(), pages: pd.pages.length, plan: JSON.stringify(pd) });
     saveVersions(list);
     toast('Version saved', 'You can restore it later from Build versions.', 'success');
     window.spOpenBuildVersions();
@@ -6927,6 +6938,30 @@ document.addEventListener('DOMContentLoaded', function () {
   // (Contact form wiring is left as a documented next step to avoid breaking the renderer.)
 
   // Expose plan templates + images + regen on window (already). Done.
+
+  // ---------- App version and update check ----------
+  window.APP_VERSION = 'c2ec840';
+  const verEl = document.getElementById('sp-current-version');
+  if (verEl) verEl.textContent = window.APP_VERSION;
+  window.spCheckForUpdates = async function () {
+    const status = document.getElementById('sp-update-status');
+    if (status) status.textContent = 'Checking GitHub for updates...';
+    try {
+      const res = await fetch('https://api.github.com/repos/Aura-gif-sys/Spark-Webster/commits/main', { headers: { 'Accept': 'application/vnd.github+json' } });
+      if (!res.ok) throw new Error('GitHub returned ' + res.status);
+      const data = await res.json();
+      const latest = String(data.sha || '').slice(0, 7);
+      const msg = (data.commit && data.commit.message) ? data.commit.message.split('\n')[0] : '';
+      if (!latest) throw new Error('No commit found.');
+      if (latest === window.APP_VERSION) {
+        if (status) status.textContent = 'You are up to date (version ' + latest + ').';
+      } else {
+        if (status) status.textContent = 'New version available: ' + latest + ' — ' + msg + '. Open GitHub to update.';
+      }
+    } catch (e) {
+      if (status) status.textContent = 'Could not check for updates: ' + ((e && e.message) || 'network error');
+    }
+  };
 });
 </script>
 

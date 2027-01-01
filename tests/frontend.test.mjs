@@ -85,6 +85,25 @@ test('publish uploads the extra plan pages to the Worker', () => {
   assert.match(html, /path: '\/' \+ fileFor\(pg\.path\)/);
 });
 
+test('new follow-up features exist', () => {
+  assert.match(html, /window\.spAutoFixSite = function/);
+  assert.match(html, /window\.spOpenRegeneratePageModal = function/);
+  assert.match(html, /window\.spOpenBuildVersions = function/);
+  assert.match(html, /window\.spOpenPlanTemplates = function/);
+  assert.match(html, /window\.spGenerateSiteImages = async function/);
+  assert.match(html, /window\.spRequestReview = function/);
+  assert.match(html, /window\.spDeployToNetlify = async function/);
+  assert.match(html, /window\.spConnectDomainToSite = async function/);
+  assert.match(html, /window\.spCheckForUpdates = async function/);
+  assert.match(html, /Open GitHub/);
+  assert.match(html, /Check for updates/);
+  assert.match(html, /window\.APP_VERSION =/);
+});
+
+test('build versions store only the site plan', () => {
+  assert.match(html, /list\.unshift\(\{ label: pd\.brandName \+ ' v' \+ \(list\.length \+ 1\), time: new Date\(\)\.toLocaleString\(\), pages: pd\.pages\.length, plan: JSON\.stringify\(pd\) \}\)/);
+});
+
 test('navigation and scrollable views handle overflow', () => {
   assert.ok(html.includes('#app-workspace > div:first-child{ min-height:0; overflow-y:auto;'));
   assert.ok(html.includes('overflow-x:auto;overflow-y:hidden;'));
