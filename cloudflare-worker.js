@@ -622,6 +622,41 @@ export default {
     if (!verifiedUid) return json({error: "Unauthorized"}, 401, cors);
     const verifiedEmail = emailFromToken(token);
 
+    // Proxy a Netlify deploy so the browser avoids CORS. The user's token is used once and not stored.
+    if (url.pathname === "/api/deploy/netlify" && request.method === "POST") {
+      let body = {}; try { body = await request.json(); } catch {}
+      const netlifyToken = String(body.token || "").trim();
+      const files = Array.isArray(body.files) ? body.files : [];
+      const siteName = String(body.name || "spark-site").trim().replace(/[^a-z0-9-]/gi, "-").toLowerCase() || "spark-site";
+      if (!netlifyToken) return json({error: "Netlify token is required."}, 400, cors);
+      if (!files.length) return json({error: "No files to deploy."}, 400, cors);
+      try {
+        const create = await fetch("https://api.netlify.com/api/v1/sites", {
+          method: "POST",
+          headers: { "Authorization": "Bearer " + netlifyToken, "Content-Type": "application/json" },
+          body: JSON.stringify({ name: siteName })
+        });
+        const site = await create.json().catch(() => ({}));
+        if (!create.ok) return json({error: site.message || ("Netlify returned " + create.status)}, 502, cors);
+        const form = new FormData();
+        files.forEach((f) => {
+          form.append("files[" + String(f.name) + "]", new Blob([String(f.content || "")], { type: "text/plain" }), String(f.name));
+        });
+        const deploy = await fetch("https://api.netlify.com/api/v1/sites/" + site.id + "/deploys", {
+          method: "POST",
+          headers: { "Authorization": "Bearer " + netlifyToken },
+          body: form
+        });
+        const dep = await deploy.json().catch(() => ({}));
+        if (!deploy.ok) return json({error: dep.message || ("Deploy failed: " + deploy.status)}, 502, cors);
+        const url = dep.ssl_url || dep.url || site.url || ("https://" + site.name + ".netlify.app");
+        await audit(env, verifiedUid, "deploy.netlify", {siteId: site.id, files: files.length});
+        return json({ok: true, url, siteId: site.id, deployId: dep.id}, 200, cors);
+      } catch (e) {
+        return json({error: (e && e.message) || "Netlify deploy failed."}, 502, cors);
+      }
+    }
+
     // Per-user AI provider settings. Stored in KV, not in client storage.
     if (url.pathname === "/api/user/ai-provider" && request.method === "GET") {
       if (!env || !env.SUBMISSIONS) return json({provider: null}, 200, cors);

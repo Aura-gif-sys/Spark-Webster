@@ -6676,7 +6676,7 @@ document.addEventListener('DOMContentLoaded', function () {
     try {
       const pd = JSON.parse(v.plan);
       const s = st();
-      if (s && v.state) { try { const old = JSON.parse(v.state); Object.keys(old).forEach((k) => { s[k] = old[k]; }); } catch (e) {} }
+      // Restore only the site plan; keep the rest of the workspace state.
       if (s) s.sitePlan = pd;
       if (typeof compileWebsitePreviewCanvas === 'function') compileWebsitePreviewCanvas();
       toast('Version restored', v.label, 'success');
@@ -6849,24 +6849,11 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!token) { toast('Token missing', 'Paste a Netlify personal access token.', 'error'); return false; }
     const files = siteFiles();
     if (!files.length) { toast('No build', 'Build the site with AI first.', 'error'); return false; }
+    const bridge = window.SparkWebster;
+    if (!bridge || !bridge.callCloudflare) { toast('Worker not connected', 'Save your Worker URL first.', 'error'); return false; }
     try {
-      // Create a new site.
-      const create = await fetch('https://api.netlify.com/api/v1/sites', {
-        method: 'POST', headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: slugFor(getPlan()) })
-      });
-      const site = await create.json().catch(() => ({}));
-      if (!create.ok) throw new Error(site.message || ('Netlify returned ' + create.status));
-      const siteId = site.id;
-      // Deploy the files.
-      const form = new FormData();
-      files.forEach((f) => form.append('files[' + f.name + ']', new Blob([f.content], { type: 'text/plain' }), f.name));
-      const dep = await fetch('https://api.netlify.com/api/v1/sites/' + siteId + '/deploys', {
-        method: 'POST', headers: { 'Authorization': 'Bearer ' + token }, body: form
-      });
-      const deploy = await dep.json().catch(() => ({}));
-      if (!dep.ok) throw new Error(deploy.message || ('Deploy failed: ' + dep.status));
-      const url = deploy.ssl_url || deploy.url || site.url;
+      const res = await bridge.callCloudflare('/api/deploy/netlify', { method: 'POST', body: JSON.stringify({ token, name: slugFor(getPlan()), files }) });
+      const url = res.url;
       toast('Deployed to Netlify', url || 'Check your Netlify dashboard.', 'success');
       return url;
     } catch (e) { toast('Netlify deploy failed', (e && e.message) || '', 'error'); return false; }
