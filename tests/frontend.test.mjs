@@ -12,3 +12,26 @@ test('signed-out auth branch updates sync badge', () => {
 test('mobile composer clears fixed bottom nav', () => {
   assert.match(html, /bottom-20/);
 });
+
+test('domain status panel, pending check, and expiry reminder hooks exist', () => {
+  assert.match(html, /id="domain-status-panel"/);
+  assert.match(html, /id="domain-status-summary"/);
+  assert.match(html, /id="domain-status-dns"/);
+  assert.match(html, /id="domain-status-ssl"/);
+  assert.match(html, /id="domain-pending-notice"/);
+  assert.match(html, /window\.spCheckPendingDomain = async function/);
+  assert.match(html, /window\.spRenderDomainExpiry = function/);
+  assert.match(html, /addEventListener\('visibilitychange', maybeCheck\)/);
+});
+
+test('AI provider test, usage cap, offline queue, template gallery, duplicate site exist', () => {
+  assert.match(html, /window\.spTestAiProvider = async function/);
+  assert.match(html, /id="user-ai-usage"/);
+  assert.match(html, /window\.spSaveAiLimit = async function/);
+  assert.match(html, /webster_offline_drafts/);
+  assert.match(html, /window\.spFlushOfflineDrafts = async function/);
+  assert.match(html, /window\.spDuplicateSite = async function/);
+  assert.match(html, /sp-template-gallery/);
+  assert.match(html, /sp-a11y-focus/);
+  assert.match(html, /sp-skip-link/);
+});

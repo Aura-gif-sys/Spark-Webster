@@ -130,6 +130,77 @@ function isAdmin(env, uid, email) {
   return uids.includes(uid) || !!(email && mails.includes(email));
 }
 
+// ---- Usage caps, rate limits, and audit trail ----
+function monthKey() { return new Date().toISOString().slice(0, 7); }
+
+async function audit(env, uid, action, extra) {
+  if (!env || !env.SUBMISSIONS || !uid) return;
+  try {
+    const key = "audit:" + Date.now() + ":" + Math.random().toString(36).slice(2, 8);
+    const rec = {uid, action: String(action || ""), at: nowIso(), ...(extra || {})};
+    await env.SUBMISSIONS.put(key, JSON.stringify(rec), {expirationTtl: 2592000});
+  } catch {}
+}
+
+// Per-user fixed-window limiter backed by KV keys, safe across isolates.
+async function rateLimit(env, bucket, max, windowSec) {
+  if (!env || !env.SUBMISSIONS) return {ok: true};
+  const prefix = "rl:" + bucket + ":";
+  try {
+    const list = await env.SUBMISSIONS.list({prefix});
+    if ((list.keys || []).length >= max) return {ok: false, retryAfter: windowSec};
+    const key = prefix + Date.now() + ":" + Math.random().toString(36).slice(2, 8);
+    await env.SUBMISSIONS.put(key, "1", {expirationTtl: windowSec});
+  } catch {}
+  return {ok: true};
+}
+
+async function aiLimitFor(env, uid) {
+  let limit = parseInt((env && env.AI_MONTHLY_LIMIT_DEFAULT) || "200", 10);
+  if (!Number.isFinite(limit) || limit < 0) limit = 200;
+  if (env && env.SUBMISSIONS) {
+    try {
+      const raw = await env.SUBMISSIONS.get("ai:limit:" + uid);
+      if (raw !== null && raw !== undefined && raw !== "") {
+        const parsed = parseInt(raw, 10);
+        if (Number.isFinite(parsed) && parsed >= 0) limit = Math.min(10000, parsed);
+      }
+    } catch {}
+  }
+  return limit;
+}
+
+async function aiUsageFor(env, uid) {
+  const month = monthKey();
+  let used = 0;
+  if (env && env.SUBMISSIONS) {
+    try {
+      const raw = await env.SUBMISSIONS.get("ai:usage:" + uid + ":" + month);
+      if (raw) { const parsed = JSON.parse(raw); used = parseInt(parsed.requests, 10) || 0; }
+    } catch {}
+  }
+  return {month, used};
+}
+
+async function consumeAiUsage(env, uid) {
+  const month = monthKey();
+  const limit = await aiLimitFor(env, uid);
+  const usage = await aiUsageFor(env, uid);
+  if (limit > 0 && usage.used >= limit) {
+    await audit(env, uid, "ai.quota.exceeded", {month, used: usage.used, limit});
+    return {ok: false, month, used: usage.used, limit};
+  }
+  const next = usage.used + 1;
+  if (env && env.SUBMISSIONS) {
+    try { await env.SUBMISSIONS.put("ai:usage:" + uid + ":" + month, JSON.stringify({month, requests: next}), {expirationTtl: 3700 * 24 * 40}); } catch {}
+  }
+  return {ok: true, month, used: next, limit};
+}
+
+function quotaResponse(q, cors) {
+  return json({error: "Monthly AI request limit reached. Raise the limit in Settings or wait for next month.", usage: {month: q.month, used: q.used, limit: q.limit}}, 429, cors);
+}
+
 // ---- Team roles ----
 // team:<siteId> is a JSON list of {email, role, uid, status}.
 async function readTeam(env, siteId) {
@@ -562,11 +633,71 @@ export default {
       if (!u.apiKey) return json({error: "apiKey is required"}, 400, cors);
       const provider = { apiKey: u.apiKey, baseUrl: u.baseUrl, model: u.model, imageModel: u.imageModel, updatedAt: new Date().toISOString() };
       await env.SUBMISSIONS.put("ai:provider:" + verifiedUid, JSON.stringify(provider));
+      await audit(env, verifiedUid, "ai.provider.save", {model: provider.model, imageModel: provider.imageModel});
       return json({ok: true, provider}, 200, cors);
     }
     if (url.pathname === "/api/user/ai-provider" && request.method === "DELETE") {
       if (env && env.SUBMISSIONS) await env.SUBMISSIONS.delete("ai:provider:" + verifiedUid);
+      await audit(env, verifiedUid, "ai.provider.clear");
       return json({ok: true}, 200, cors);
+    }
+
+    // Monthly AI request cap. A limit of 0 means no cap.
+    if (url.pathname === "/api/user/ai-usage" && request.method === "GET") {
+      const month = monthKey();
+      const usage = await aiUsageFor(env, verifiedUid);
+      const limit = await aiLimitFor(env, verifiedUid);
+      return json({month, used: usage.used, limit}, 200, cors);
+    }
+    if (url.pathname === "/api/user/ai-usage" && request.method === "POST") {
+      let body = {}; try { body = await request.json(); } catch {}
+      const raw = body.monthlyLimit;
+      const limit = raw === "" || raw === null || raw === undefined ? 200 : parseInt(raw, 10);
+      if (!Number.isFinite(limit) || limit < 0 || limit > 10000) return json({error: "monthlyLimit must be 0 to 10000"}, 400, cors);
+      if (!env || !env.SUBMISSIONS) return json({error: "storage unavailable"}, 503, cors);
+      await env.SUBMISSIONS.put("ai:limit:" + verifiedUid, String(limit));
+      await audit(env, verifiedUid, "ai.limit.set", {limit});
+      return json({ok: true, limit}, 200, cors);
+    }
+
+    // Test a custom provider without saving it. Uses the same request path as chat.
+    if (url.pathname === "/api/user/ai-provider/test" && request.method === "POST") {
+      const rl = await rateLimit(env, "provider-test:" + verifiedUid, 20, 60);
+      if (!rl.ok) return json({error: "Too many provider tests. Try again in a minute."}, 429, cors);
+      let body = {}; try { body = await request.json(); } catch {}
+      const u = userAiProvider(body);
+      let stored = null;
+      if (env && env.SUBMISSIONS) { try { const raw = await env.SUBMISSIONS.get("ai:provider:" + verifiedUid); stored = raw ? JSON.parse(raw) : null; } catch {} }
+      const aiKey = u.apiKey || (stored && stored.apiKey) || (env && env.AI_API_KEY) || "";
+      let endpoint = u.baseUrl || (stored && stored.baseUrl) || (env && env.AI_BASE_URL) || "";
+      const model = u.model || (stored && stored.model) || (env && env.AI_MODEL) || "";
+      if (!aiKey || !endpoint || !model) return json({error: "Add an API key, base URL, and model first."}, 400, cors);
+      if (!endpoint.includes("/chat/completions")) {
+        // Accept a base URL such as https://api.example.com/v1.
+        endpoint = endpoint.replace(/\/+$/, "") + "/chat/completions";
+      }
+      const quota = await consumeAiUsage(env, verifiedUid);
+      if (!quota.ok) return quotaResponse(quota, cors);
+      try {
+        const r = await fetch(endpoint, {
+          method: "POST",
+          headers: {"Authorization": "Bearer " + aiKey, "Content-Type": "application/json"},
+          body: JSON.stringify({model, messages: [{role: "user", content: "Reply with OK."}], max_tokens: 8, temperature: 0})
+        });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          const detail = data && (data.error?.message || data.message || (typeof data.error === "string" ? data.error : ""));
+          await audit(env, verifiedUid, "ai.provider.test.failed", {status: r.status, model});
+          return json({error: String(detail || ("The provider returned status " + r.status + ".")).slice(0, 300)}, 502, cors);
+        }
+        const choice = data && data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : "";
+        const text = String(choice || "").trim().slice(0, 100);
+        await audit(env, verifiedUid, "ai.provider.test.ok", {model});
+        return json({ok: true, model, text}, 200, cors);
+      } catch (e) {
+        await audit(env, verifiedUid, "ai.provider.test.failed", {model});
+        return json({error: "Could not reach the provider. Check the base URL."}, 502, cors);
+      }
     }
 
     // Site-scoped records: the signed-in user must own the record.
@@ -656,6 +787,13 @@ export default {
     }
 
     if (url.pathname === "/api/ai/image" && request.method === "POST") {
+      const imageRl = await rateLimit(env, "ai:" + verifiedUid, 120, 60);
+      if (!imageRl.ok) {
+        await audit(env, verifiedUid, "ai.rate.limited", {endpoint: "image"});
+        return json({error: "Too many AI requests. Try again in a minute."}, 429, cors);
+      }
+      const imageQuota = await consumeAiUsage(env, verifiedUid);
+      if (!imageQuota.ok) return quotaResponse(imageQuota, cors);
       let body = {}; try { body = await request.json(); } catch {}
       const u = userAiProvider(body);
       let stored = null;
@@ -765,6 +903,13 @@ export default {
     }
 
     if (url.pathname === "/api/ai/alttext" && request.method === "POST") {
+      const alttextRl = await rateLimit(env, "ai:" + verifiedUid, 120, 60);
+      if (!alttextRl.ok) {
+        await audit(env, verifiedUid, "ai.rate.limited", {endpoint: "alttext"});
+        return json({error: "Too many AI requests. Try again in a minute."}, 429, cors);
+      }
+      const alttextQuota = await consumeAiUsage(env, verifiedUid);
+      if (!alttextQuota.ok) return quotaResponse(alttextQuota, cors);
       let body = {}; try { body = await request.json(); } catch {}
       const u = userAiProvider(body);
       let stored = null;
@@ -884,6 +1029,13 @@ export default {
     }
 
     if (url.pathname === "/api/ai/edit" && request.method === "POST") {
+      const editRl = await rateLimit(env, "ai:" + verifiedUid, 120, 60);
+      if (!editRl.ok) {
+        await audit(env, verifiedUid, "ai.rate.limited", {endpoint: "edit"});
+        return json({error: "Too many AI requests. Try again in a minute."}, 429, cors);
+      }
+      const editQuota = await consumeAiUsage(env, verifiedUid);
+      if (!editQuota.ok) return quotaResponse(editQuota, cors);
       let body = {}; try { body = await request.json(); } catch {}
       const u = userAiProvider(body);
       let stored = null;
@@ -992,7 +1144,17 @@ export default {
       let bucket = rateBuckets.get(verifiedUid);
       if (!bucket || now - bucket.start > RATE_LIMIT_WINDOW_MS) { bucket = {start: now, count: 0}; rateBuckets.set(verifiedUid, bucket); }
       bucket.count++;
-      if (bucket.count > RATE_LIMIT_MAX) return json({error: "Rate limit exceeded. Try again in a minute."}, 429, cors);
+      if (bucket.count > RATE_LIMIT_MAX) {
+        await audit(env, verifiedUid, "ai.rate.limited", {endpoint: "chat"});
+        return json({error: "Rate limit exceeded. Try again in a minute."}, 429, cors);
+      }
+      const chatRl = await rateLimit(env, "ai:" + verifiedUid, 120, 60);
+      if (!chatRl.ok) {
+        await audit(env, verifiedUid, "ai.rate.limited", {endpoint: "chat"});
+        return json({error: "Too many AI requests. Try again in a minute."}, 429, cors);
+      }
+      const chatQuota = await consumeAiUsage(env, verifiedUid);
+      if (!chatQuota.ok) return quotaResponse(chatQuota, cors);
 
       let body;
       try { body = await request.json(); } catch { return json({error: "Invalid JSON body"}, 400, cors); }
@@ -1550,6 +1712,7 @@ export default {
       site = {...site, siteId: target, name, updatedAt: nowIso()};
       await kv.put("site:" + target, JSON.stringify(site));
       await purgeSiteCache(env, target);
+      await audit(env, verifiedUid, "site.restore", {siteId: target, domain: domain || undefined});
       return json({ok: true, siteId: target, restored: {html: !!html, domain: domain && html ? domain : "", redirects: redirects.length, pages: pageCount, draft: typeof bundle.draft === "string" && !!bundle.draft, schedule: !!(sched && sched.publishAt && schedDomain)}}, 200, cors);
     }
 
@@ -1647,6 +1810,8 @@ export default {
     if (url.pathname === "/api/domains/verify-purchase" && request.method === "GET") {
       const domain = (url.searchParams.get("domain") || "").trim().toLowerCase().slice(0, 200);
       if (!domain) return json({error: "domain is required"}, 400, cors);
+      const vRl = await rateLimit(env, "domain-verify:" + verifiedUid, 30, 60);
+      if (!vRl.ok) return json({error: "Too many verification checks. Try again in a minute."}, 429, cors);
       const token = (env.CF_API_TOKEN || env.CLOUDFLARE_API_TOKEN) || "";
       const accountId = (env.CF_ACCOUNT_ID || env.CLOUDFLARE_ACCOUNT_ID) || "";
       if (!token || !accountId) return json({purchased: false, reason: "not configured"}, 200, cors);
@@ -1657,7 +1822,13 @@ export default {
         const result = j.result || {};
         const state = String(result.state || "").toLowerCase();
         const completed = !!result.completed || state === "registered" || state === "active" || state === "success" || state === "complete";
-        return json({purchased: completed, state: result.state || null}, 200, cors);
+        const reg = (result.context && result.context.registration) || {};
+        const expiresAt = reg.expires_at || result.expires_at || result.expiresAt || null;
+        if (completed && env && env.SUBMISSIONS) {
+          try { await env.SUBMISSIONS.put("domainmeta:" + domain, JSON.stringify({domain, uid: verifiedUid, state: result.state || "registered", expiresAt, checkedAt: nowIso()})); } catch {}
+          await audit(env, verifiedUid, "domain.purchase.verified", {domain});
+        }
+        return json({purchased: completed, state: result.state || null, expiresAt}, 200, cors);
       } catch (e) {
         return json({purchased: false}, 200, cors);
       }
@@ -1716,6 +1887,18 @@ export default {
           }
         } catch {}
       }
+      if (env && env.SUBMISSIONS) {
+        try {
+          const a = await env.SUBMISSIONS.list({prefix: "audit:"});
+          const keys = (a.keys || []).map((k) => k.name).sort().reverse().slice(0, 30);
+          out.audit = [];
+          for (const k of keys) {
+            const raw = await env.SUBMISSIONS.get(k);
+            if (!raw) continue;
+            try { out.audit.push(JSON.parse(raw)); } catch {}
+          }
+        } catch { out.audit = []; }
+      }
       return json(out, 200, cors);
     }
 
@@ -1740,6 +1923,7 @@ export default {
         try { await env.SUBMISSIONS.put("site:" + siteId, JSON.stringify(site)); } catch {}
         await purgeSiteCache(env, siteId);
       }
+      await audit(env, verifiedUid, "site.publish", {siteId, domain});
       return json({ok: true, status: "published", ssl: "active", siteId, domain, message: "Published. The site is now served at " + domain + " and /s/" + siteId + "."}, 200, cors);
     }
 
@@ -1848,6 +2032,25 @@ export default {
         const rec = JSON.stringify({url, ok, status, ms: Date.now() - t0, checkedAt: new Date().toISOString()});
         await env.SUBMISSIONS.put("uptimeresult:" + k.name, rec, {expirationTtl: 2592000});
       }
+      // Domain renewal reminders: warn once per month when a domain expires within 30 days.
+      try {
+        const metas = await env.SUBMISSIONS.list({prefix: "domainmeta:"});
+        for (const k of (metas.keys || [])) {
+          const raw = await env.SUBMISSIONS.get(k.name);
+          if (!raw) continue;
+          let meta = null; try { meta = JSON.parse(raw); } catch {}
+          if (!meta || !meta.domain || !meta.expiresAt) continue;
+          const expiry = Date.parse(meta.expiresAt);
+          if (!expiry || isNaN(expiry)) continue;
+          const daysLeft = Math.ceil((expiry - Date.now()) / 86400000);
+          if (daysLeft > 30 || daysLeft < -30) continue;
+          const reminderKey = "domainreminder:" + meta.domain + ":" + monthKey();
+          if (await env.SUBMISSIONS.get(reminderKey)) continue;
+          await env.SUBMISSIONS.put(reminderKey, "1", {expirationTtl: 2678400});
+          await sendAlert(env, "Webster domain renewal: " + meta.domain, "The domain " + meta.domain + " expires on " + new Date(expiry).toISOString().slice(0, 10) + " (" + daysLeft + " days left). Renew it in Cloudflare Registrar.");
+          await audit(env, meta.uid || "system", "domain.renewal.reminder", {domain: meta.domain, daysLeft});
+        }
+      } catch {}
       await recordCron(env, "uptime", true, "");
     } catch (e) {
       await logError(env, "cron:uptime", e);

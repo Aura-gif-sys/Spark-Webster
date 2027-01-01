@@ -1026,3 +1026,184 @@ test('verify-purchase returns purchased false when not completed', async () => {
     globalThis.fetch = realFetch;
   }
 });
+
+// ---- AI usage cap, provider test, audit, rate limit, expiry ----
+
+test('monthly AI request cap blocks requests after the limit', async () => {
+  __resetFirebaseKeysForTests();
+  const { token, jwk } = await makeAiToken();
+  const kv = makeKV();
+  const realFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  globalThis.fetch = async (url, ...rest) => {
+    if (String(url).includes('securetoken@system.gserviceaccount.com')) {
+      return new Response(JSON.stringify({ keys: [jwk] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    if (String(url).includes('example.com/v1/chat/completions')) {
+      upstreamCalls++;
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return realFetch(url, ...rest);
+  };
+  try {
+    const env = { ...ENV, SUBMISSIONS: kv };
+    const limitReq = new Request('https://w.example/api/user/ai-usage', {
+      method: 'POST', headers: corsHeaders({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }),
+      body: JSON.stringify({ monthlyLimit: 1 })
+    });
+    let res = await worker.fetch(limitReq, env);
+    assert.equal(res.status, 200);
+
+    const chatReq = () => new Request('https://w.example/api/ai/chat', {
+      method: 'POST', headers: corsHeaders({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }),
+      body: JSON.stringify({ messages: [{ role: 'user', content: 'hi' }] })
+    });
+    res = await worker.fetch(chatReq(), env);
+    assert.equal(res.status, 200);
+    res = await worker.fetch(chatReq(), env);
+    assert.equal(res.status, 429);
+    const body = await res.json();
+    assert.match(body.error, /limit/i);
+    assert.equal(body.usage.used, 1);
+    assert.equal(upstreamCalls, 1);
+
+    const usageReq = new Request('https://w.example/api/user/ai-usage', { method: 'GET', headers: corsHeaders({ Authorization: 'Bearer ' + token }) });
+    res = await worker.fetch(usageReq, env);
+    const usage = await res.json();
+    assert.equal(usage.used, 1);
+    assert.equal(usage.limit, 1);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('custom provider test endpoint checks the upstream reply', async () => {
+  __resetFirebaseKeysForTests();
+  const { token, jwk } = await makeAiToken();
+  const kv = makeKV();
+  const realFetch = globalThis.fetch;
+  let seenAuth = '';
+  globalThis.fetch = async (url, ...rest) => {
+    if (String(url).includes('securetoken@system.gserviceaccount.com')) {
+      return new Response(JSON.stringify({ keys: [jwk] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    if (String(url).includes('provider.example/v1/chat/completions')) {
+      seenAuth = (rest[0] && rest[0].headers && rest[0].headers.Authorization) || '';
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'OK' } }] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return realFetch(url, ...rest);
+  };
+  try {
+    const env = { ...ENV, SUBMISSIONS: kv, AI_MONTHLY_LIMIT_DEFAULT: '100' };
+    const req = new Request('https://w.example/api/user/ai-provider/test', {
+      method: 'POST', headers: corsHeaders({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }),
+      body: JSON.stringify({ apiKey: 'test-secret', baseUrl: 'https://provider.example/v1', model: 'demo-model' })
+    });
+    const res = await worker.fetch(req, env);
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.model, 'demo-model');
+    assert.equal(seenAuth, 'Bearer test-secret');
+    const auditRaw = Array.from(kv.store.keys()).filter((k) => k.startsWith('audit:')).map((k) => JSON.parse(kv.store.get(k)));
+    assert.ok(auditRaw.some((a) => a.action === 'ai.provider.test.ok'));
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('audit trail is written and admin status returns it', async () => {
+  __resetFirebaseKeysForTests();
+  const { token, jwk } = await makeAiToken();
+  const kv = makeKV();
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, ...rest) => {
+    if (String(url).includes('securetoken@system.gserviceaccount.com')) {
+      return new Response(JSON.stringify({ keys: [jwk] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return realFetch(url, ...rest);
+  };
+  try {
+    const env = { ...ENV, SUBMISSIONS: kv, ADMIN_UIDS: 'user-ai' };
+    const saveReq = new Request('https://w.example/api/user/ai-provider', {
+      method: 'POST', headers: corsHeaders({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }),
+      body: JSON.stringify({ apiKey: 'k', baseUrl: 'https://example.com/v1/chat/completions', model: 'm' })
+    });
+    assert.equal((await worker.fetch(saveReq, env)).status, 200);
+    const statusReq = new Request('https://w.example/api/admin/status', { method: 'GET', headers: corsHeaders({ Authorization: 'Bearer ' + token }) });
+    const res = await worker.fetch(statusReq, env);
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.ok(Array.isArray(body.audit));
+    assert.ok(body.audit.some((a) => a.action === 'ai.provider.save'));
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('verify-purchase is rate limited after repeated checks', async () => {
+  __resetFirebaseKeysForTests();
+  const { token, jwk } = await makeAiToken();
+  const kv = makeKV();
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, ...rest) => {
+    if (String(url).includes('securetoken@system.gserviceaccount.com')) {
+      return new Response(JSON.stringify({ keys: [jwk] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return realFetch(url, ...rest);
+  };
+  try {
+    const env = { ...ENV, SUBMISSIONS: kv };
+    let lastStatus = 0;
+    for (let i = 0; i < 31; i++) {
+      const req = new Request('https://w.example/api/domains/verify-purchase?domain=example.com', {
+        method: 'GET', headers: corsHeaders({ Authorization: 'Bearer ' + token })
+      });
+      lastStatus = (await worker.fetch(req, env)).status;
+    }
+    assert.equal(lastStatus, 429);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('verify-purchase stores expiry and cron sends a renewal reminder', async () => {
+  __resetFirebaseKeysForTests();
+  const { token, jwk } = await makeAiToken();
+  const kv = makeKV();
+  const realFetch = globalThis.fetch;
+  const expires = new Date(Date.now() + 12 * 86400000).toISOString();
+  let alertSent = false;
+  globalThis.fetch = async (url, ...rest) => {
+    if (String(url).includes('securetoken@system.gserviceaccount.com')) {
+      return new Response(JSON.stringify({ keys: [jwk] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    if (String(url).includes('/registrar/registrations/')) {
+      return new Response(JSON.stringify({ success: true, result: { completed: true, state: 'registered', context: { registration: { expires_at: expires } } } }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    if (String(url).includes('api.resend.com/emails')) {
+      alertSent = true;
+      return new Response(JSON.stringify({ id: 'email-1' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return realFetch(url, ...rest);
+  };
+  try {
+    const env = { ...ENV, SUBMISSIONS: kv, CF_API_TOKEN: 'tok', CF_ACCOUNT_ID: 'acct', RESEND_API_KEY: 'rk', NOTIFY_EMAIL: 'owner@example.com' };
+    const req = new Request('https://w.example/api/domains/verify-purchase?domain=renew.example', {
+      method: 'GET', headers: corsHeaders({ Authorization: 'Bearer ' + token })
+    });
+    let res = await worker.fetch(req, env);
+    const body = await res.json();
+    assert.equal(body.purchased, true);
+    assert.equal(body.expiresAt, expires);
+    const meta = JSON.parse(await kv.get('domainmeta:renew.example'));
+    assert.equal(meta.expiresAt, expires);
+
+    await worker.scheduled({ cron: '0 */6 * * *' }, env, {});
+    assert.equal(alertSent, true);
+    const reminderKeys = Array.from(kv.store.keys()).filter((k) => k.startsWith('domainreminder:renew.example:'));
+    assert.equal(reminderKeys.length, 1);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

@@ -890,6 +890,13 @@ footer { background:rgba(10,10,10,.92)!important; border-color:#1a1a1a!important
 }
 </style>
 
+<style id="sp-a11y-focus">
+:focus-visible { outline: 2px solid #818cf8; outline-offset: 2px; }
+[role="dialog"] button:focus-visible, [role="dialog"] a:focus-visible { outline: 2px solid #c7d2fe; outline-offset: 2px; }
+.sp-skip-link { position: absolute; left: -9999px; top: 8px; z-index: 100000; background: #fff; color: #09090b; padding: 8px 12px; border-radius: 8px; font-size: 12px; }
+.sp-skip-link:focus { left: 8px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+</style>
 </head>
 <body class="bg-[#06090f] text-zinc-100 min-h-screen flex flex-col antialiased selection:bg-[#1a3a6b] selection:text-white overflow-hidden relative touch-manipulation">
 
@@ -1243,6 +1250,7 @@ footer { background:rgba(10,10,10,.92)!important; border-color:#1a1a1a!important
                         window.spApplyAiProviderToInputs?.({});
                       }
                     }
+                    window.spLoadAiUsage?.();
                     if (data.preferences && data.preferences.theme) {
                         workspaceThemeSelect.value = data.preferences.theme;
                     }
@@ -1788,10 +1796,14 @@ footer { background:rgba(10,10,10,.92)!important; border-color:#1a1a1a!important
 
                             <h3 class="text-xs font-mono font-bold text-zinc-300 uppercase tracking-wider">Step 1: Check a domain name</h3>
                             <div class="flex flex-col sm:flex-row gap-2">
-                                <input type="text" id="domain-search-input" placeholder="e.g., global-workspace" class="flex-1 bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none focus:border-zinc-700 transition-colors">
+                                <input type="text" id="domain-search-input" aria-label="Domain name to check" placeholder="e.g., global-workspace" class="flex-1 bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none focus:border-zinc-700 transition-colors">
                                 <button onclick="checkDomainString()" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-4 py-2.5 oneui-squircle-sm oneui-transition shadow-md">
                                     Check Availability
                                 </button>
+                            </div>
+                            <div id="domain-pending-notice" class="hidden items-center justify-between gap-2 p-2.5 rounded-xl bg-indigo-950/30 border border-indigo-900/50 text-[11px] text-indigo-200">
+                                <span id="domain-pending-text">Waiting for the Cloudflare purchase.</span>
+                                <button type="button" onclick="window.spCheckPendingDomain()" class="sp-btn sp-btn-ghost !h-7">Check again</button>
                             </div>
                         </div>
 
@@ -1830,6 +1842,21 @@ footer { background:rgba(10,10,10,.92)!important; border-color:#1a1a1a!important
                                     </button>
                                 </div>
                             </form>
+                        </div>
+
+                        <!-- 2b. Live connection panel: DNS, SSL/reachability, expiry -->
+                        <div id="domain-status-panel" class="bg-[#101012] p-4 sm:p-5 border border-zinc-800/80 oneui-squircle-lg shadow-sm space-y-3 hidden" role="region" aria-label="Domain connection status">
+                            <div class="flex items-center justify-between gap-2">
+                                <h3 class="text-xs font-mono font-bold text-zinc-300 uppercase tracking-wider">Connection status</h3>
+                                <button type="button" onclick="window.spDomainStatus()" class="sp-btn sp-btn-ghost !h-7">Refresh</button>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
+                                <div class="p-2.5 rounded-lg bg-zinc-950/70 border border-zinc-900"><span class="block text-[9px] font-mono uppercase text-zinc-600 mb-1">Connection</span><span id="domain-status-summary" class="font-semibold text-zinc-300">Not checked</span></div>
+                                <div class="p-2.5 rounded-lg bg-zinc-950/70 border border-zinc-900"><span class="block text-[9px] font-mono uppercase text-zinc-600 mb-1">DNS</span><span id="domain-status-dns" class="font-mono text-zinc-400 break-all">Not checked</span></div>
+                                <div class="p-2.5 rounded-lg bg-zinc-950/70 border border-zinc-900"><span class="block text-[9px] font-mono uppercase text-zinc-600 mb-1">HTTPS / SSL</span><span id="domain-status-ssl" class="font-semibold text-zinc-300">Not checked</span></div>
+                            </div>
+                            <div id="domain-status-next" class="text-[11px] text-zinc-500"></div>
+                            <div id="domain-expiry-notice" class="hidden text-[11px] p-2.5 rounded-lg bg-amber-950/30 border border-amber-900/50 text-amber-200"></div>
                         </div>
 
                         <!-- 3. Cloudflare Managed Active DNS Zones Board -->
@@ -1930,6 +1957,7 @@ footer { background:rgba(10,10,10,.92)!important; border-color:#1a1a1a!important
                                 <button onclick="window.spExportData()" class="sp-btn sp-btn-ghost !h-7">Export my data</button>
                                 <button onclick="window.spDeleteAccount()" class="sp-btn sp-btn-ghost !h-7">Delete account</button>
                                 <button onclick="window.spShowErrors()" class="sp-btn sp-btn-ghost !h-7">Show errors</button>
+                                <button onclick="window.spAdminAudit()" class="sp-btn sp-btn-ghost !h-7">Audit log</button>
                             </div>
                         </div>
 
@@ -1959,18 +1987,27 @@ footer { background:rgba(10,10,10,.92)!important; border-color:#1a1a1a!important
                             <div class="flex items-center justify-between">
                                 <h3 class="text-xs font-mono font-bold text-zinc-300 uppercase tracking-wider">Custom AI provider</h3>
                                 <div class="flex gap-2">
+                                    <button onclick="window.spTestAiProvider()" class="sp-btn sp-btn-ghost !h-7">Test</button>
                                     <button onclick="window.spSaveAiProvider()" class="sp-btn sp-btn-ghost !h-7">Save</button>
                                     <button onclick="window.spClearAiProvider()" class="sp-btn sp-btn-ghost !h-7">Clear</button>
                                 </div>
                             </div>
                             <p class="text-[11px] text-zinc-500">Use your own API key for AI chat, website edits, image generation, and alt text. Leave blank to use the shared Worker settings.</p>
                             <div class="grid grid-cols-1 gap-2">
-                                <input id="user-ai-api-key" type="password" placeholder="API key" class="bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-1.5 text-xs text-white">
-                                <input id="user-ai-base-url" placeholder="Base URL (https://.../v1/chat/completions)" class="bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-1.5 text-xs text-white">
-                                <input id="user-ai-model" placeholder="Chat/edit model" class="bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-1.5 text-xs text-white">
-                                <input id="user-ai-image-model" placeholder="Image model (optional)" class="bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-1.5 text-xs text-white">
+                                <input id="user-ai-api-key" type="password" aria-label="AI provider API key" placeholder="API key" class="bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-1.5 text-xs text-white">
+                                <input id="user-ai-base-url" aria-label="AI provider base URL" placeholder="Base URL (https://.../v1/chat/completions)" class="bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-1.5 text-xs text-white">
+                                <input id="user-ai-model" aria-label="AI chat model" placeholder="Chat/edit model" class="bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-1.5 text-xs text-white">
+                                <input id="user-ai-image-model" aria-label="AI image model" placeholder="Image model (optional)" class="bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-1.5 text-xs text-white">
                             </div>
-                            <div id="user-ai-status" class="text-[11px] text-zinc-500">No custom provider saved.</div>
+                            <div id="user-ai-status" class="text-[11px] text-zinc-500" role="status">No custom provider saved.</div>
+                            <div class="flex flex-col sm:flex-row sm:items-center gap-2 pt-1">
+                                <label for="user-ai-monthly-limit" class="text-[10px] font-mono uppercase tracking-wider text-zinc-500">Monthly request cap (0 = no cap)</label>
+                                <div class="flex gap-2 sm:ml-auto">
+                                    <input id="user-ai-monthly-limit" type="number" min="0" max="10000" step="1" value="200" aria-label="Monthly AI request cap" class="w-24 bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-1.5 text-xs text-white">
+                                    <button type="button" onclick="window.spSaveAiLimit()" class="sp-btn sp-btn-ghost !h-7">Save cap</button>
+                                </div>
+                            </div>
+                            <div id="user-ai-usage" class="text-[11px] text-zinc-500" role="status">Usage loading...</div>
                         </div>
 
                         <form id="update-profile-form" class="space-y-4 bg-[#101012] p-4 sm:p-6 oneui-squircle-lg border border-zinc-800/80 shadow-sm">
@@ -2063,6 +2100,9 @@ footer { background:rgba(10,10,10,.92)!important; border-color:#1a1a1a!important
                                 <button onclick="window.spAddContactSection()" class="sp-btn sp-btn-ghost !h-8" title="Add a contact form block">+ Contact</button>
                                 <button onclick="window.spImportHtml()" class="sp-btn sp-btn-ghost !h-8" title="Import an HTML file">Import</button>
                                 <button onclick="window.spImportFromUrl()" class="sp-btn sp-btn-ghost !h-8" title="Import a site from a URL">ImportURL</button>
+                                <button onclick="window.spBackupSite()" class="sp-btn sp-btn-ghost !h-8" title="Download a full backup of this site">Backup</button>
+                                <button onclick="window.spRestoreSite()" class="sp-btn sp-btn-ghost !h-8" title="Restore a downloaded backup">Restore</button>
+                                <button onclick="window.spDuplicateSite()" class="sp-btn sp-btn-ghost !h-8" title="Copy this site into a new site">Duplicate</button>
                                 <button onclick="window.spSetHeroEffect()" class="sp-btn sp-btn-ghost !h-8" title="Set a motion effect on the hero (fluted, dither, trail, none)">FX</button>
                                 <button onclick="window.spGenerateAIImage()" class="sp-btn sp-btn-ghost !h-8" title="Generate an image with AI and store it in R2">AIImg</button>
                                 <button onclick="window.spGenerateAltText()" class="sp-btn sp-btn-ghost !h-8" title="Generate alt text for an image">AltTxt</button>
@@ -3272,21 +3312,23 @@ document.addEventListener('DOMContentLoaded', function () {
         return '<div class="flex items-center justify-between p-3.5 oneui-squircle-sm" style="background:rgba(255,255,255,.03);border:1px solid var(--sp-line)">'
           + '<div class="min-w-0 pr-2"><span class="text-xs font-semibold text-zinc-100 truncate block">' + esc(rawName) + '</span>'
           + '<span class="block text-[10px] font-medium mt-0.5" style="color:' + (available ? '#34d399' : '#a1a1aa') + '">' + label + price + '</span></div>'
-          + '<div class="flex gap-1"><button class="sp-btn sp-btn-sm sp-btn-ghost" onclick="window.spBuyDomain(\'' + safeName + '\')" title="Buy this domain through Cloudflare Registrar">Buy</button><button class="sp-btn sp-btn-sm" onclick="window.spUseDomain(\'' + safeName + '\')">Use this domain</button></div></div>';
+          + '<div class="flex gap-1"><button class="sp-btn sp-btn-sm sp-btn-ghost" onclick="window.spBuyDomain(\'' + safeName + '\')" aria-label="Buy ' + safeName + ' through Cloudflare Registrar" title="Buy this domain through Cloudflare Registrar">Buy</button><button class="sp-btn sp-btn-sm" onclick="window.spUseDomain(\'' + safeName + '\')" aria-label="Use ' + safeName + ' as step two">Use this domain</button></div></div>';
       }).join('');
     } catch (err) {
       results.innerHTML = '<div class="sp-notice">' + esc(err?.message || 'The Worker request failed.') + '</div>';
     }
   };
 
-  window.spUseDomain = async function (domain) {
+  window.spUseDomain = async function (domain, skipVerify) {
     const store = window.SparkFirestore, user = window.SparkFirebase?.auth?.currentUser;
     if (!user) { window.showNotification?.('Sign in first.', 'error'); return; }
     const name = String(domain || '').trim().toLowerCase();
     const alreadyConnected = (document.getElementById('user-domain-display')?.textContent || '').trim().toLowerCase() === name;
-    if (name && !alreadyConnected && window.SparkWebster?.verifyDomainPurchase) {
+    let verified = null;
+    if (!skipVerify && name && !alreadyConnected && window.SparkWebster?.verifyDomainPurchase) {
       try {
         const check = await window.SparkWebster.verifyDomainPurchase(name);
+        verified = check;
         if (check && check.reason === 'not configured') {
           // Cloudflare credentials are not set; cannot verify, so do not block step two.
         } else if (!check || !check.purchased) {
@@ -3306,6 +3348,11 @@ document.addEventListener('DOMContentLoaded', function () {
       $('domain-results-container')?.classList.add('hidden');
       $('domain-search-placeholder')?.classList.remove('hidden');
       const field = $('domain-search-input'); if (field) field.value = '';
+      try { localStorage.removeItem('webster_pending_domain'); } catch (e) {}
+      const pending = $('domain-pending-notice'); if (pending) { pending.classList.add('hidden'); pending.classList.remove('flex'); }
+      if (verified && verified.expiresAt) window.spSaveDomainExpiry?.(name, verified.expiresAt);
+      window.spRenderDomainExpiry?.(name);
+      window.spDomainStatus?.(name, true);
       window.showNotification?.(domain + ' saved to your profile. Now connect it through the Worker below.', 'success');
     } catch (err) {
       window.showNotification?.(err?.message || 'Could not save the domain to your profile.', 'error');
@@ -3326,8 +3373,28 @@ document.addEventListener('DOMContentLoaded', function () {
           url.searchParams.delete('cf_domain');
           window.history.replaceState({}, '', url.toString());
         }
+      } else {
+        let pending = '';
+        try { pending = localStorage.getItem('webster_pending_domain') || ''; } catch (e) {}
+        if (pending) setTimeout(function () { window.spShowPendingDomain?.(pending); }, 1200);
       }
     } catch (e) {}
+  })();
+
+  (function watchDomainReturn() {
+    let lastCheck = 0;
+    async function maybeCheck() {
+      if (document.visibilityState && document.visibilityState !== 'visible') return;
+      if (Date.now() - lastCheck < 15000) return;
+      let pending = '';
+      try { pending = localStorage.getItem('webster_pending_domain') || ''; } catch (e) {}
+      if (!pending || !window.SparkFirebase?.auth?.currentUser) return;
+      lastCheck = Date.now();
+      await window.spCheckPendingDomain?.(true);
+    }
+    document.addEventListener('visibilitychange', maybeCheck);
+    window.addEventListener('focus', maybeCheck);
+    window.addEventListener('online', maybeCheck);
   })();
 
   /* ---------- 7. Publish the current build through the Worker ---------- */
@@ -3936,6 +4003,20 @@ a{color:inherit}
     const html = (typeof generateWebsiteRawHtmlString === 'function') ? generateWebsiteRawHtmlString() : '';
     if (html && !/meta name="description"/.test(html)) issues.push('Missing meta description.');
     if (html && !/<h1/.test(html)) issues.push('Missing H1 heading.');
+    // Interface checks: buttons and form fields need an accessible name.
+    let namelessButtons = 0, unlabeledFields = 0;
+    document.querySelectorAll('button').forEach((b) => {
+      if (b.offsetParent === null) return;
+      const name = (b.textContent || '').trim() || b.getAttribute('aria-label') || b.getAttribute('title') || '';
+      if (!name) namelessButtons++;
+    });
+    document.querySelectorAll('input:not([type="hidden"]), select, textarea').forEach((f) => {
+      if (f.offsetParent === null) return;
+      const hasLabel = f.getAttribute('aria-label') || f.getAttribute('aria-labelledby') || (f.labels && f.labels.length) || f.getAttribute('title');
+      if (!hasLabel) unlabeledFields++;
+    });
+    if (namelessButtons) issues.push(namelessButtons + ' visible button(s) have no text or label.');
+    if (unlabeledFields) issues.push(unlabeledFields + ' visible field(s) have no label.');
     if (!issues.length) { window.showCustomToastSystem?.('Accessibility', 'No obvious issues found.', 'success'); return; }
     window.showCustomToastSystem?.('Accessibility issues', issues.slice(0, 4).join(' '), 'error');
   };
@@ -4496,6 +4577,57 @@ a{color:inherit}
     set('user-ai-image-model', p.imageModel);
     const status = document.getElementById('user-ai-status');
     if (status) status.textContent = p.apiKey ? 'Custom provider loaded.' : 'No custom provider saved.';
+    window.spLoadAiUsage?.();
+  };
+
+  window.spLoadAiUsage = async function () {
+    const bridge = window.SparkWebster;
+    const el = document.getElementById('user-ai-usage');
+    const limitInput = document.getElementById('user-ai-monthly-limit');
+    if (!bridge?.callCloudflare || !window.SparkFirebase?.auth?.currentUser) return;
+    try {
+      const res = await bridge.callCloudflare('/api/user/ai-usage', { method: 'GET' });
+      if (el) el.textContent = 'AI requests this month (' + (res.month || '') + '): ' + (res.used || 0) + (res.limit > 0 ? ' of ' + res.limit : ' (no cap)') + '.';
+      if (limitInput && res.limit !== undefined) limitInput.value = String(res.limit);
+    } catch (e) {
+      if (el) el.textContent = 'Usage is not available.';
+    }
+  };
+
+  window.spSaveAiLimit = async function () {
+    const bridge = window.SparkWebster;
+    if (!bridge?.callCloudflare || !window.SparkFirebase?.auth?.currentUser) { window.showCustomToastSystem?.('AI cap', 'Sign in first.', 'error'); return; }
+    const raw = document.getElementById('user-ai-monthly-limit')?.value;
+    const monthlyLimit = raw === '' ? 200 : parseInt(raw, 10);
+    if (!Number.isFinite(monthlyLimit) || monthlyLimit < 0 || monthlyLimit > 10000) { window.showCustomToastSystem?.('AI cap', 'Use a number from 0 to 10000.', 'error'); return; }
+    try {
+      const res = await bridge.callCloudflare('/api/user/ai-usage', { method: 'POST', body: JSON.stringify({ monthlyLimit }) });
+      const el = document.getElementById('user-ai-usage');
+      if (el) el.textContent = 'Monthly cap saved: ' + (res.limit > 0 ? res.limit + ' requests' : 'no cap') + '.';
+      window.showCustomToastSystem?.('AI cap saved', res.limit > 0 ? 'At most ' + res.limit + ' requests each month.' : 'No monthly cap.', 'success');
+      window.spLoadAiUsage?.();
+    } catch (e) { window.showCustomToastSystem?.('AI cap failed', e?.message || '', 'error'); }
+  };
+
+  window.spTestAiProvider = async function () {
+    const bridge = window.SparkWebster;
+    const status = document.getElementById('user-ai-status');
+    if (!bridge?.callCloudflare || !window.SparkFirebase?.auth?.currentUser) { window.showCustomToastSystem?.('AI provider', 'Sign in first.', 'error'); return; }
+    const provider = {
+      apiKey: (document.getElementById('user-ai-api-key')?.value || '').trim(),
+      baseUrl: (document.getElementById('user-ai-base-url')?.value || '').trim(),
+      model: (document.getElementById('user-ai-model')?.value || '').trim()
+    };
+    if (status) status.textContent = 'Testing the provider...';
+    try {
+      const res = await bridge.callCloudflare('/api/user/ai-provider/test', { method: 'POST', body: JSON.stringify(provider) });
+      if (status) status.textContent = 'Connection OK. Model: ' + (res.model || 'unknown') + (res.text ? ' (reply: ' + res.text + ')' : '');
+      window.showCustomToastSystem?.('AI provider test', 'The provider replied.', 'success');
+      window.spLoadAiUsage?.();
+    } catch (e) {
+      if (status) status.textContent = 'Connection failed: ' + (e?.message || 'Unknown error.');
+      window.showCustomToastSystem?.('AI provider test failed', e?.message || '', 'error');
+    }
   };
 
   // Provider is loaded after sign-in; nothing to do here.
@@ -4544,15 +4676,68 @@ a{color:inherit}
   };
 
   window.spShowTemplates = function () {
-    const keys = ['coffee', 'saas', 'portfolio', 'restaurant', 'agency', 'kinetix'];
-    const labels = ['Coffee shop', 'SaaS product', 'Portfolio', 'Restaurant', 'Agency', 'Kinetix'];
-    const pick = prompt('Templates:\n' + labels.map((n, i) => (i + 1) + '. ' + n).join('\n') + '\n\nEnter number to apply:');
-    const idx = parseInt(pick, 10) - 1;
-    if (isNaN(idx) || idx < 0 || idx >= keys.length) return;
-    const sel = document.getElementById('builder-template-selector');
-    if (sel) sel.value = keys[idx];
-    if (typeof window.spApplyTemplate === 'function') window.spApplyTemplate();
-    else window.showCustomToastSystem?.('Templates', 'Apply not available.', 'info');
+    const builtIn = [
+      ['coffee', 'Coffee shop', 'Ember & Oak', 'amber', '#b45309'],
+      ['saas', 'SaaS product', 'Nimbus', 'indigo', '#4f46e5'],
+      ['portfolio', 'Portfolio', 'Alex Doe', 'rose', '#e11d48'],
+      ['restaurant', 'Restaurant', 'Bella Notte', 'rose', '#be123c'],
+      ['agency', 'Agency', 'Northwind Studio', 'emerald', '#059669'],
+      ['kinetix', 'Kinetix', 'Motion starter', 'indigo', '#312e81']
+    ];
+    let saved = [];
+    try { saved = JSON.parse(localStorage.getItem('webster_templates') || '[]'); } catch (e) {}
+    const existing = document.getElementById('sp-template-gallery');
+    if (existing) existing.remove();
+    const overlay = document.createElement('div');
+    overlay.id = 'sp-template-gallery';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', 'Template gallery');
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:99997;background:rgba(0,0,0,.68);display:flex;align-items:center;justify-content:center;padding:16px';
+    const cards = builtIn.map((t) => '<button type="button" data-template="' + t[0] + '" style="text-align:left;background:#101012;border:1px solid #27272a;border-radius:14px;padding:14px;cursor:pointer;color:#e4e4e7">'
+      + '<span style="display:block;height:46px;border-radius:9px;background:linear-gradient(135deg,' + t[4] + ',#09090b);margin-bottom:10px"></span>'
+      + '<span style="display:block;font-size:12px;font-weight:700">' + t[1] + '</span>'
+      + '<span style="display:block;font-size:10px;color:#a1a1aa;margin-top:2px">' + t[2] + '</span></button>').join('');
+    const savedCards = saved.map((t, i) => '<button type="button" data-saved="' + i + '" style="text-align:left;background:#101012;border:1px solid #312e81;border-radius:14px;padding:14px;cursor:pointer;color:#e4e4e7">'
+      + '<span style="display:block;font-size:12px;font-weight:700">' + esc(t.name || 'Saved template') + '</span>'
+      + '<span style="display:block;font-size:10px;color:#a1a1aa;margin-top:2px">Saved ' + esc((t.savedAt || '').slice(0, 10)) + '</span></button>').join('');
+    overlay.innerHTML = '<div style="background:#0b0b0d;border:1px solid #27272a;border-radius:18px;max-width:720px;width:100%;max-height:85vh;overflow:auto;padding:20px;color:#fff;font:13px/1.5 sans-serif">'
+      + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px"><div><h2 style="margin:0;font-size:17px">Template gallery</h2><p style="margin:3px 0 0;font-size:11px;color:#a1a1aa">Pick a starter, or apply one of your saved site templates.</p></div><button type="button" data-close aria-label="Close template gallery" style="background:#18181b;border:1px solid #27272a;border-radius:8px;color:#e4e4e7;padding:6px 10px;cursor:pointer">Close</button></div>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">' + cards + savedCards + '</div>'
+      + (saved.length ? '' : '<p style="margin:12px 0 0;font-size:10px;color:#71717a">Save a site with "Save Tpl" to see it here.</p>')
+      + '</div>';
+    const close = () => { document.removeEventListener('keydown', onKey); overlay.remove(); };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay || e.target.closest('[data-close]')) { close(); return; }
+      const tplBtn = e.target.closest('[data-template]');
+      if (tplBtn) {
+        const sel = document.getElementById('builder-template-selector');
+        if (sel) sel.value = tplBtn.getAttribute('data-template');
+        close();
+        if (typeof window.spApplyTemplate === 'function') window.spApplyTemplate();
+        return;
+      }
+      const savedBtn = e.target.closest('[data-saved]');
+      if (savedBtn) {
+        const idx = parseInt(savedBtn.getAttribute('data-saved'), 10);
+        const t = saved[idx];
+        if (!t) return;
+        try {
+          spSnapshot();
+          const prev = JSON.parse(t.state);
+          Object.keys(websiteState).forEach((k) => delete websiteState[k]);
+          Object.assign(websiteState, prev);
+          renderActiveComponentManagerStack(); compileWebsitePreviewCanvas();
+          close();
+          window.showCustomToastSystem?.('Template loaded', t.name || 'Saved template', 'success');
+        } catch (err) { window.showCustomToastSystem?.('Load failed', err?.message || '', 'error'); }
+      }
+    });
+    document.body.appendChild(overlay);
+    const first = overlay.querySelector('button');
+    if (first) first.focus();
   };
 
   window.spErrorLog = [];
@@ -4812,7 +4997,12 @@ a{color:inherit}
       ['Backup site', () => window.spBackupSite?.()],
       ['Restore site', () => window.spRestoreSite?.()],
       ['Buy domain', () => window.spBuyDomain?.()],
+      ['Check pending domain', () => window.spCheckPendingDomain?.()],
       ['Domain status', () => window.spDomainStatus?.()],
+      ['Test AI provider', () => window.spTestAiProvider?.()],
+      ['Duplicate site', () => window.spDuplicateSite?.()],
+      ['Sync offline drafts', () => window.spFlushOfflineDrafts?.()],
+      ['Audit log', () => window.spAdminAudit?.()],
       ['Domain order', () => window.spDomainOrder?.()],
       ['Site id', () => window.spSiteInfo?.()],
       ['System status', () => window.spSystemStatus?.()],
@@ -4889,6 +5079,32 @@ document.addEventListener('DOMContentLoaded', function () {
   window.spSiteInfo = function () {
     toast('Current site', 'Site id: ' + window.spSiteId() + ' · Name: ' + (websiteState.brandName || '') + '. A rename keeps the id.', 'info');
   };
+  window.spDuplicateSite = async function () {
+    const currentId = window.spSiteId();
+    const suggested = (websiteState.brandName || 'My site') + ' copy';
+    const name = window.prompt('Name for the copied site:', suggested);
+    if (!name) return;
+    let newId = slug(name);
+    if (newId === currentId) newId = newId + '-copy';
+    const copy = JSON.parse(JSON.stringify(websiteState));
+    copy.siteId = newId;
+    copy.brandName = name;
+    const user = window.SparkFirebase?.auth?.currentUser;
+    const store = window.SparkFirestore;
+    if (user && store) {
+      try { await store.addDoc(store.collection(store.db, 'sites'), { ownerId: user.uid, siteId: newId, name, brandName: name, state: JSON.stringify(copy), published: false, updatedAt: store.serverTimestamp() }); } catch (e) {}
+    }
+    const bridge = window.SparkWebster;
+    if (bridge?.cloudflare?.workerUrl && user) {
+      try { await bridge.saveDraft(newId, JSON.stringify(copy)); } catch (e) {}
+    }
+    window.spSnapshot?.();
+    Object.keys(websiteState).forEach((k) => delete websiteState[k]);
+    Object.assign(websiteState, copy);
+    window.__spDraftRestored = true;
+    renderActiveComponentManagerStack(); compileWebsitePreviewCanvas();
+    toast('Site duplicated', 'Now editing the copy ' + newId + '. Rename it keeps this new id.', 'success');
+  };
   window.spRenameSite = async function () {
     const input = document.getElementById('site-rename-input');
     const name = (input?.value || '').trim();
@@ -4939,19 +5155,63 @@ document.addEventListener('DOMContentLoaded', function () {
     el.textContent = text;
     el.style.color = color || '';
   }
+  function spQueueOfflineDraft(siteId, stateStr) {
+    try {
+      const all = JSON.parse(localStorage.getItem('webster_offline_drafts') || '{}');
+      all[siteId] = { siteId, state: stateStr, savedAt: new Date().toISOString() };
+      localStorage.setItem('webster_offline_drafts', JSON.stringify(all));
+    } catch (e) {}
+    try { localStorage.setItem('webster_local_draft', JSON.stringify({ siteId, state: stateStr, savedAt: new Date().toISOString() })); } catch (e) {}
+  }
+  window.spOfflineQueueCount = function () {
+    try { return Object.keys(JSON.parse(localStorage.getItem('webster_offline_drafts') || '{}')).length; } catch (e) { return 0; }
+  };
+  window.spFlushOfflineDrafts = async function () {
+    const bridge = window.SparkWebster;
+    if (!bridge?.cloudflare?.workerUrl || !window.SparkFirebase?.auth?.currentUser || !navigator.onLine) return 0;
+    let all = {};
+    try { all = JSON.parse(localStorage.getItem('webster_offline_drafts') || '{}'); } catch (e) { return 0; }
+    let sent = 0;
+    for (const siteId of Object.keys(all)) {
+      try {
+        await bridge.saveDraft(siteId, all[siteId].state);
+        delete all[siteId];
+        sent++;
+      } catch (e) { break; }
+    }
+    try { localStorage.setItem('webster_offline_drafts', JSON.stringify(all)); } catch (e) {}
+    if (sent) {
+      const left = Object.keys(all).length;
+      autosaveBadge(left ? left + ' draft(s) queued' : 'Offline draft saved to cloud', left ? '#fbbf24' : '#34d399');
+      if (!left) toast('Offline draft synced', 'Queued edits were saved to the cloud.', 'success');
+    }
+    return sent;
+  };
+  window.addEventListener('online', () => { window.spFlushOfflineDrafts?.(); });
+  window.addEventListener('offline', () => { autosaveBadge('Offline - edits stay local', '#fbbf24'); });
+
   window.spAutosave = function () {
     if (!websiteState || !window.SparkFirebase?.auth?.currentUser) return;
+    const stateStr = JSON.stringify(websiteState);
+    try { localStorage.setItem('webster_local_draft', JSON.stringify({ siteId: window.spSiteId(), state: stateStr, savedAt: new Date().toISOString() })); } catch (e) {}
     clearTimeout(autosaveTimer);
     autosaveTimer = setTimeout(async () => {
       const bridge = window.SparkWebster;
-      if (!bridge?.cloudflare?.workerUrl) return;
+      if (!bridge?.cloudflare?.workerUrl) { autosaveBadge('Saved locally', '#fbbf24'); return; }
       if (autosaveBusy) { autosaveAgain = true; return; }
       autosaveBusy = true;
       autosaveBadge('Saving...', '#a1a1aa');
       try {
-        const res = await bridge.saveDraft(window.spSiteId(), JSON.stringify(websiteState));
+        const res = await bridge.saveDraft(window.spSiteId(), stateStr);
         autosaveBadge('Draft saved ' + new Date(res.savedAt || Date.now()).toLocaleTimeString(), '#34d399');
-      } catch (e) { autosaveBadge('Draft not saved', '#fb7185'); }
+        try {
+          const all = JSON.parse(localStorage.getItem('webster_offline_drafts') || '{}');
+          if (all[window.spSiteId()]) { delete all[window.spSiteId()]; localStorage.setItem('webster_offline_drafts', JSON.stringify(all)); }
+        } catch (e) {}
+      } catch (e) {
+        spQueueOfflineDraft(window.spSiteId(), stateStr);
+        autosaveBadge('Queued offline (' + window.spOfflineQueueCount() + ')', '#fbbf24');
+      }
       autosaveBusy = false;
       if (autosaveAgain) { autosaveAgain = false; window.spAutosave(); }
     }, 1500);
@@ -4959,12 +5219,9 @@ document.addEventListener('DOMContentLoaded', function () {
   window.spRestoreDraft = async function () {
     const user = window.SparkFirebase?.auth?.currentUser;
     const bridge = window.SparkWebster;
-    if (!user || !bridge?.cloudflare?.workerUrl || window.__spDraftRestored) return false;
+    if (!user || window.__spDraftRestored) return false;
     const siteId = window.spSiteId();
-    try {
-      const res = await bridge.loadDraft(siteId);
-      if (!res.draft || !res.draft.state || window.__spDraftRestored) return false;
-      const st = JSON.parse(res.draft.state);
+    const restoreState = (st, savedAt, label) => {
       if (!st || !Array.isArray(st.sections)) return false;
       window.__spDraftRestored = true;
       window.spSnapshot?.();
@@ -4972,10 +5229,33 @@ document.addEventListener('DOMContentLoaded', function () {
       Object.assign(websiteState, st);
       websiteState.siteId = siteId;
       renderActiveComponentManagerStack(); compileWebsitePreviewCanvas();
-      autosaveBadge('Draft restored ' + new Date(res.draft.savedAt || Date.now()).toLocaleTimeString(), '#34d399');
-      toast('Draft restored', 'Your cloud draft was loaded.', 'success');
+      autosaveBadge(label + ' ' + new Date(savedAt || Date.now()).toLocaleTimeString(), '#34d399');
+      toast('Draft restored', label === 'Offline draft restored' ? 'Your queued offline draft was loaded.' : 'Your cloud draft was loaded.', 'success');
       return true;
-    } catch (e) { return false; }
+    };
+    if (bridge?.cloudflare?.workerUrl) {
+      try {
+        const res = await bridge.loadDraft(siteId);
+        if (res.draft && res.draft.state) {
+          const st = JSON.parse(res.draft.state);
+          if (restoreState(st, res.draft.savedAt, 'Draft restored')) return true;
+        }
+      } catch (e) {}
+    }
+    // Offline fallback: queued draft for this site, then the last local draft.
+    try {
+      const queue = JSON.parse(localStorage.getItem('webster_offline_drafts') || '{}');
+      if (queue[siteId] && queue[siteId].state) {
+        if (restoreState(JSON.parse(queue[siteId].state), queue[siteId].savedAt, 'Offline draft restored')) return true;
+      }
+    } catch (e) {}
+    try {
+      const local = JSON.parse(localStorage.getItem('webster_local_draft') || 'null');
+      if (local && local.siteId === siteId && local.state) {
+        if (restoreState(JSON.parse(local.state), local.savedAt, 'Local draft restored')) return true;
+      }
+    } catch (e) {}
+    return false;
   };
 
   /* ---------- 5. Pre-publish checklist ---------- */
@@ -5201,19 +5481,31 @@ document.addEventListener('DOMContentLoaded', function () {
   /* ---------- 11. Site backup and restore ---------- */
   window.spBackupSite = async function () {
     const bridge = window.SparkWebster;
-    if (!window.SparkFirebase?.auth?.currentUser) { toast('Sign in', 'Backups need a signed-in user.', 'error'); return; }
-    try {
-      const bundle = await bridge.callCloudflare('/api/sites/backup?siteId=' + encodeURIComponent(window.spSiteId()));
-      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url; a.download = 'webster-backup-' + (bundle.siteId || 'site') + '.json';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      toast('Backup saved', 'Saved HTML, pages, redirects, schedule and draft.', 'success');
-    } catch (e) { toast('Backup failed', e?.message || '', 'error'); }
+    const user = window.SparkFirebase?.auth?.currentUser;
+    const siteId = window.spSiteId();
+    let bundle = null;
+    if (user && bridge?.cloudflare?.workerUrl) {
+      try { bundle = await bridge.callCloudflare('/api/sites/backup?siteId=' + encodeURIComponent(siteId)); } catch (e) { bundle = null; }
+    }
+    if (!bundle) {
+      bundle = {
+        format: 'webster-backup-v1', local: true, createdAt: new Date().toISOString(), siteId,
+        name: websiteState.brandName || siteId,
+        domain: (document.getElementById('user-domain-display')?.textContent || '').trim().replace('None mapped', ''),
+        html: (typeof generateWebsiteRawHtmlString === 'function') ? generateWebsiteRawHtmlString() : '',
+        draft: JSON.stringify(websiteState), state: JSON.stringify(websiteState),
+        redirects: [], pages: [], schedule: null, scheduleHtml: ''
+      };
+    }
+    const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'webster-backup-' + (bundle.siteId || 'site') + '.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast('Backup saved', bundle.local ? 'Local backup saved: HTML and draft state.' : 'Saved HTML, pages, redirects, schedule and draft.', 'success');
   };
   window.spRestoreSite = function () {
     const input = document.createElement('input');
@@ -5227,22 +5519,51 @@ document.addEventListener('DOMContentLoaded', function () {
       const target = prompt('Restore into which site id? Use your current site (' + currentId + ') or type a new id:', currentId);
       if (!target || !target.trim()) return;
       const domain = prompt('Domain for the restored site (blank keeps the current mapping):', '') || '';
-      try {
-        const res = await window.SparkWebster.callCloudflare('/api/sites/restore', { method: 'POST', body: JSON.stringify({ bundle, targetSiteId: target.trim(), domain: domain.trim() }) });
-        if (target.trim() === currentId && typeof bundle.draft === 'string' && bundle.draft) {
-          try {
-            const st = JSON.parse(bundle.draft);
-            if (st && Array.isArray(st.sections)) {
-              window.spSnapshot?.();
-              Object.keys(websiteState).forEach((k) => delete websiteState[k]);
-              Object.assign(websiteState, st);
-              websiteState.siteId = target.trim();
-              renderActiveComponentManagerStack(); compileWebsitePreviewCanvas();
+      const applyLocal = () => {
+        const rawState = (typeof bundle.draft === 'string' && bundle.draft) ? bundle.draft : (typeof bundle.state === 'string' ? bundle.state : '');
+        if (!rawState) return false;
+        try {
+          const st = JSON.parse(rawState);
+          if (!st || !Array.isArray(st.sections)) return false;
+          window.spSnapshot?.();
+          Object.keys(websiteState).forEach((k) => delete websiteState[k]);
+          Object.assign(websiteState, st);
+          websiteState.siteId = target.trim();
+          window.__spDraftRestored = true;
+          renderActiveComponentManagerStack(); compileWebsitePreviewCanvas();
+          return true;
+        } catch (e) { return false; }
+      };
+      const bridge = window.SparkWebster;
+      const user = window.SparkFirebase?.auth?.currentUser;
+      if (user && bridge?.cloudflare?.workerUrl) {
+        try {
+          const res = await bridge.callCloudflare('/api/sites/restore', { method: 'POST', body: JSON.stringify({ bundle, targetSiteId: target.trim(), domain: domain.trim() }) });
+          if (target.trim() === currentId) {
+            const rawState = (typeof bundle.draft === 'string' && bundle.draft) ? bundle.draft : (typeof bundle.state === 'string' ? bundle.state : '');
+            if (rawState) {
+              try {
+                const st = JSON.parse(rawState);
+                if (st && Array.isArray(st.sections)) {
+                  window.spSnapshot?.();
+                  Object.keys(websiteState).forEach((k) => delete websiteState[k]);
+                  Object.assign(websiteState, st);
+                  websiteState.siteId = target.trim();
+                  window.__spDraftRestored = true;
+                  renderActiveComponentManagerStack(); compileWebsitePreviewCanvas();
+                }
+              } catch (e) {}
             }
-          } catch (e) {}
-        }
-        toast('Restored', 'Restored into ' + res.siteId + ': ' + (res.restored.html ? 'home page, ' : '') + res.restored.pages + ' page(s), ' + res.restored.redirects + ' redirect(s).', 'success');
-      } catch (e) { toast('Restore failed', e?.message || '', 'error'); }
+          }
+          toast('Restored', 'Restored into ' + res.siteId + ': ' + (res.restored.html ? 'home page, ' : '') + res.restored.pages + ' page(s), ' + res.restored.redirects + ' redirect(s).', 'success');
+          return;
+        } catch (e) { /* fall back to a local restore below */ }
+      }
+      if (target.trim() === currentId && applyLocal()) {
+        toast('Restored locally', 'The local backup was loaded into this tab.', 'success');
+      } else {
+        toast('Restore failed', 'Sign in with a Worker URL to restore to a new site, or restore into the current site locally.', 'error');
+      }
     };
     input.click();
   };
@@ -5275,12 +5596,33 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!target || target === 'None mapped') { if (!quiet) window.showNotification?.('Pick a domain first.', 'error'); return; }
     try {
       const s = await window.SparkWebster.domainStatus(target);
-      const dns = s.dns ? (s.dns.exists ? 'DNS record ' + s.dns.type + ' -> ' + s.dns.target + (s.dns.proxied ? ' (proxied)' : '') : 'No DNS record found') : 'DNS not checked (Cloudflare token is not set)';
-      const text = target + ': ' + s.status + '. ' + dns + '. ' + (s.live ? 'The site answers on the domain.' : (s.mapped ? 'The domain does not answer yet; wait for DNS and the certificate.' : 'The domain is not mapped to a site yet.'));
+      const panel = document.getElementById('domain-status-panel');
+      if (panel) panel.classList.remove('hidden');
+      const dnsText = s.dns ? (s.dns.exists ? s.dns.type + ' -> ' + s.dns.target + (s.dns.proxied ? ' (proxied)' : '') : 'No DNS record found') : 'Not checked (token not set)';
+      const summary = s.live ? 'Live' : (s.mapped ? 'Pending' : 'Not mapped');
+      const ssl = s.live ? 'Active' : (s.mapped ? 'Pending certificate' : 'Not active');
+      const sumEl = document.getElementById('domain-status-summary');
+      const dnsEl = document.getElementById('domain-status-dns');
+      const sslEl = document.getElementById('domain-status-ssl');
+      const nextEl = document.getElementById('domain-status-next');
+      if (sumEl) { sumEl.textContent = summary; sumEl.style.color = s.live ? '#34d399' : '#fbbf24'; }
+      if (dnsEl) dnsEl.textContent = dnsText;
+      if (sslEl) { sslEl.textContent = ssl; sslEl.style.color = s.live ? '#34d399' : '#fbbf24'; }
+      if (nextEl) {
+        nextEl.textContent = s.live
+          ? 'The domain points at the Worker and answers over HTTPS.'
+          : (s.mapped ? 'DNS is mapped. Wait for the certificate, or refresh in a few minutes.' : 'Step 2 is not finished. Press "Connect Mapped Domain via Worker" below to add DNS and the Worker route.');
+      }
+      window.spRenderDomainExpiry?.(target);
+      const text = target + ': ' + s.status + '. ' + dnsText + '. ' + (s.live ? 'The site answers on the domain.' : (s.mapped ? 'The domain does not answer yet; wait for DNS and the certificate.' : 'The domain is not mapped to a site yet.'));
       const status = document.getElementById('user-cf-status-display');
-      if (status) { status.textContent = s.live ? 'Live' : (s.mapped ? 'Pending' : 'Not mapped'); status.className = 'font-mono font-bold ' + (s.live ? 'text-emerald-400' : 'text-amber-400'); }
+      if (status) { status.textContent = summary; status.className = 'font-mono font-bold ' + (s.live ? 'text-emerald-400' : 'text-amber-400'); }
       if (!quiet || s.live) toast('Domain status', text, s.live ? 'success' : 'info');
-    } catch (e) { if (!quiet) toast('Domain status failed', e?.message || '', 'error'); }
+    } catch (e) {
+      const nextEl = document.getElementById('domain-status-next');
+      if (nextEl) nextEl.textContent = e?.message || 'Could not check the domain status.';
+      if (!quiet) toast('Domain status failed', e?.message || '', 'error');
+    }
   };
   window.spBuyDomain = async function (domain) {
     const name = String(domain || '').trim().toLowerCase();
@@ -5288,8 +5630,77 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!window.SparkFirebase?.auth?.currentUser) { window.showNotification?.('Sign in first.', 'error'); return; }
     const returnUrl = window.location.origin + window.location.pathname + '?domain_purchased=' + encodeURIComponent(name);
     const cfUrl = 'https://dash.cloudflare.com/registrar/search?domain=' + encodeURIComponent(name) + '&return_to=' + encodeURIComponent(returnUrl);
-    window.open(cfUrl, '_blank', 'noopener');
-    toast('Buy domain', 'Finish the purchase in the Cloudflare tab. Return here, then click "Use this domain" to confirm it was bought.', 'info');
+    try { localStorage.setItem('webster_pending_domain', name); } catch (e) {}
+    window.spShowPendingDomain?.(name);
+    const opened = window.open(cfUrl, '_blank', 'noopener');
+    if (!opened) { toast('Popup blocked', 'Open Cloudflare Registrar and search for ' + name + '. Then use Check again here.', 'error'); return; }
+    toast('Buy domain', 'Finish the purchase in the Cloudflare tab. This page checks again when you come back.', 'info');
+  };
+
+  window.spShowPendingDomain = function (name) {
+    const el = document.getElementById('domain-pending-notice');
+    const txt = document.getElementById('domain-pending-text');
+    if (!el) return;
+    if (name) {
+      el.classList.remove('hidden'); el.classList.add('flex');
+      if (txt) txt.textContent = 'Waiting for Cloudflare to confirm ' + name + '.';
+    } else {
+      el.classList.add('hidden'); el.classList.remove('flex');
+    }
+  };
+
+  window.spCheckPendingDomain = async function (silent) {
+    let name = '';
+    try { name = localStorage.getItem('webster_pending_domain') || ''; } catch (e) {}
+    if (!name) { if (!silent) toast('No pending domain', 'Buy a domain from the search results first.', 'info'); return false; }
+    if (!window.SparkFirebase?.auth?.currentUser) { if (!silent) toast('Sign in first', 'Sign in to verify the purchase.', 'error'); return false; }
+    try {
+      const res = await window.SparkWebster.verifyDomainPurchase(name);
+      if (res && res.reason === 'not configured') {
+        try { localStorage.removeItem('webster_pending_domain'); } catch (e) {}
+        window.spShowPendingDomain?.(null);
+        toast('Cannot verify', 'Cloudflare credentials are not set, so the domain is allowed without verification.', 'info');
+        await window.spUseDomain?.(name, true);
+        return true;
+      }
+      if (res && res.purchased) {
+        try { localStorage.removeItem('webster_pending_domain'); } catch (e) {}
+        window.spShowPendingDomain?.(null);
+        if (res.expiresAt) window.spSaveDomainExpiry?.(name, res.expiresAt);
+        toast('Domain confirmed', name + ' is registered. Moving to step two.', 'success');
+        await window.spUseDomain?.(name, true);
+        return true;
+      }
+      if (!silent) toast('Not confirmed', name + ' is not confirmed as purchased yet.', 'info');
+      return false;
+    } catch (e) { if (!silent) toast('Verify failed', e?.message || '', 'error'); return false; }
+  };
+
+  window.spSaveDomainExpiry = function (name, expiresAt) {
+    if (!name || !expiresAt) return;
+    try {
+      const all = JSON.parse(localStorage.getItem('webster_domain_expiry') || '{}');
+      all[name] = expiresAt;
+      localStorage.setItem('webster_domain_expiry', JSON.stringify(all));
+    } catch (e) {}
+  };
+
+  window.spRenderDomainExpiry = function (name) {
+    const el = document.getElementById('domain-expiry-notice');
+    const panel = document.getElementById('domain-status-panel');
+    if (!el || !name) return;
+    let expiresAt = '';
+    try { const all = JSON.parse(localStorage.getItem('webster_domain_expiry') || '{}'); expiresAt = all[name] || ''; } catch (e) {}
+    if (!expiresAt) { el.classList.add('hidden'); return; }
+    const t = Date.parse(expiresAt);
+    if (!t || isNaN(t)) { el.classList.add('hidden'); return; }
+    const days = Math.ceil((t - Date.now()) / 86400000);
+    if (days > 45) { el.classList.add('hidden'); return; }
+    el.textContent = days >= 0
+      ? 'Renewal reminder: ' + name + ' expires in ' + days + ' day(s) on ' + new Date(t).toISOString().slice(0, 10) + '. Renew it in Cloudflare Registrar.'
+      : 'Renewal overdue: ' + name + ' expired on ' + new Date(t).toISOString().slice(0, 10) + '. Renew it in Cloudflare Registrar.';
+    el.classList.remove('hidden');
+    if (panel) panel.classList.remove('hidden');
   };
 
   window.spConfirmPurchasedDomain = async function (domain) {
@@ -5298,9 +5709,12 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!window.SparkWebster?.verifyDomainPurchase) { toast('Verify failed', 'Verification is not available.', 'error'); return; }
     try {
       const res = await window.SparkWebster.verifyDomainPurchase(name);
-      if (res && res.purchased) {
+      if (res && (res.purchased || res.reason === 'not configured')) {
+        try { localStorage.removeItem('webster_pending_domain'); } catch (e) {}
+        window.spShowPendingDomain?.(null);
+        if (res.expiresAt) window.spSaveDomainExpiry?.(name, res.expiresAt);
         toast('Domain confirmed', name + ' is registered. You can now use it.', 'success');
-        window.spUseDomain?.(name);
+        await window.spUseDomain?.(name, true);
       } else {
         toast('Not confirmed', name + ' is not confirmed as purchased yet. Finish the purchase in Cloudflare first.', 'error');
       }
@@ -5325,8 +5739,18 @@ document.addEventListener('DOMContentLoaded', function () {
       const s = await window.SparkWebster.systemStatus();
       const cron = Object.keys(s.cron || {}).map((k) => k + ': ' + (s.cron[k].ok ? 'ok' : 'FAILED') + ' at ' + s.cron[k].at + (s.cron[k].detail ? ' — ' + s.cron[k].detail : '')).join('\n') || '(no cron run recorded yet)';
       const errs = (s.errors || []).slice(0, 5).map((e) => e.at + ' ' + e.where + ': ' + e.message).join('\n') || '(no errors logged)';
-      prompt('System status\n\nCron jobs:\n' + cron + '\n\nRecent errors (' + (s.errors || []).length + '):\n' + errs, '');
+      const audits = (s.audit || []).slice(0, 5).map((a) => a.at + ' ' + a.action + ' ' + (a.domain || a.siteId || '')).join('\n') || '(no audit entries)';
+      prompt('System status\n\nCron jobs:\n' + cron + '\n\nRecent errors (' + (s.errors || []).length + '):\n' + errs + '\n\nRecent audit (' + (s.audit || []).length + '):\n' + audits, '');
     } catch (e) { toast('Status', e?.message || 'Admin access is required.', 'error'); }
+  };
+
+  window.spAdminAudit = async function () {
+    if (!window.SparkFirebase?.auth?.currentUser) { toast('Sign in', 'Audit needs a signed-in admin.', 'error'); return; }
+    try {
+      const s = await window.SparkWebster.systemStatus();
+      const rows = (s.audit || []).slice(0, 30).map((a) => a.at + '  ' + a.action + (a.domain ? '  ' + a.domain : '') + (a.siteId ? '  ' + a.siteId : '') + (a.uid ? '  uid ' + String(a.uid).slice(0, 8) : '')).join('\n') || '(no audit entries)';
+      prompt('Admin audit log (newest first)', rows, '');
+    } catch (e) { toast('Audit log', e?.message || 'Admin access is required.', 'error'); }
   };
 
   /* ---------- Auth hook: restore the cloud draft and accept pending invites ---------- */
@@ -5335,7 +5759,9 @@ document.addEventListener('DOMContentLoaded', function () {
       if (!u) return;
       window.setTimeout(() => {
         window.spRestoreDraft();
+        window.spFlushOfflineDrafts?.();
         window.spAcceptInviteFromUrl();
+        window.spLoadAiUsage?.();
         const cid = document.getElementById('user-cf-status-display');
         if (cid) window.spDomainStatus?.(undefined, true);
       }, 1200);
