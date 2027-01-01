@@ -37,6 +37,8 @@
         .custom-scrollbar::-webkit-scrollbar-thumb:hover {
             background: #3f3f46;
         }
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
         
         /* Vibrant Fluid Shifting Ambient Meshes */
         @keyframes dynamic-mesh {
@@ -2115,7 +2117,7 @@ footer { background:rgba(10,10,10,.92)!important; border-color:#1a1a1a!important
                                 <h2 class="text-base sm:text-lg font-bold text-white tracking-tight flex items-center"><span class="mr-2">🧱</span> Website Builder</h2>
                                 <p class="text-[11px] text-zinc-500 mt-0.5">Describe a site, let AI write the blocks, edit content, preview, and export a standalone HTML file.</p>
                             </div>
-                            <div class="flex items-center gap-1.5 sm:gap-2">
+                            <div class="flex flex-nowrap sm:flex-wrap items-center gap-1.5 sm:gap-2 overflow-x-auto sm:overflow-visible pb-1 sm:pb-0 -mx-1 px-1 scrollbar-hide">
                                 <div class="hidden sm:flex items-center bg-zinc-950/80 rounded-full p-1 border border-zinc-800" id="builder-viewport-controls">
                                     <button onclick="setViewport('desktop')" id="btn-view-desktop" class="p-1.5 rounded-full bg-zinc-800 text-indigo-400 transition-all text-xs" title="Desktop preview">🖥️</button>
                                     <button onclick="setViewport('tablet')" id="btn-view-tablet" class="p-1.5 rounded-full text-zinc-400 hover:text-zinc-200 transition-all text-xs" title="Tablet preview">📟</button>
