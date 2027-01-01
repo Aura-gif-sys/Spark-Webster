@@ -151,6 +151,16 @@
         #app-workspace, #auth-section{ -webkit-overflow-scrolling: touch; }
         /* lock the app to the viewport so inner views scroll and the mobile nav stays on screen */
         body[class]{ height:100vh !important; height:100dvh !important; min-height:0 !important; }
+        /* side navigation scrolls when the viewport is short */
+        #app-workspace > div:first-child{ min-height:0; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
+        #app-workspace > div:first-child > *{ flex-shrink:0; }
+        /* auth screen can scroll to the top on short screens */
+        #auth-section{ align-items:flex-start; justify-content:flex-start; min-height:0; }
+        #auth-section > .auth-shell{ margin:auto; }
+        /* starter console keeps the top reachable when its content is taller than the screen */
+        #gemini-starter-view{ justify-content:safe center; }
+        /* mobile bottom navigation scrolls sideways when all tabs do not fit */
+        .oneui-nav-item{ flex:0 0 auto; }
         body::before{
             content:""; position:fixed; inset:0; z-index:0; pointer-events:none;
             background-image:linear-gradient(rgba(120,170,255,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(120,170,255,.04) 1px,transparent 1px);
@@ -515,8 +525,9 @@
   --radius-input:28px;
 }
 .oneui-bottom-nav-wrap{position:fixed;bottom:12px;left:0;right:0;padding:0 14px;z-index:50;pointer-events:none;}
-.oneui-bottom-nav{max-width:512px;margin:0 auto;pointer-events:auto;height:58px;background:rgba(28,28,33,0.92);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border:1px solid var(--oneui-border);border-radius:var(--radius-pill);display:flex;justify-content:space-around;align-items:center;padding:0 6px;box-shadow:0 10px 30px rgba(0,0,0,0.75);}
-.oneui-nav-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--oneui-text-secondary);font-size:10.5px;font-weight:600;padding:6px 10px;border-radius:var(--radius-pill);background:transparent;border:none;cursor:pointer;transition:all 0.2s ease;}
+.oneui-bottom-nav{max-width:512px;margin:0 auto;pointer-events:auto;height:58px;background:rgba(28,28,33,0.92);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border:1px solid var(--oneui-border);border-radius:var(--radius-pill);display:flex;justify-content:space-around;justify-content:safe center;align-items:center;padding:0 6px;box-shadow:0 10px 30px rgba(0,0,0,0.75);overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none;touch-action:pan-x;}
+.oneui-nav-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--oneui-text-secondary);font-size:10.5px;font-weight:600;padding:6px 10px;border-radius:var(--radius-pill);background:transparent;border:none;cursor:pointer;transition:all 0.2s ease;flex:0 0 auto;}
+.oneui-bottom-nav::-webkit-scrollbar{display:none;}
 .oneui-nav-item.active{background:var(--oneui-accent-soft);color:var(--oneui-accent);}
 .oneui-nav-item.danger{color:#F87171;}
 .oneui-toast{position:fixed;top:72px;left:50%;transform:translateX(-50%) translateY(-12px);background:var(--oneui-surface-elevated);color:var(--oneui-text-primary);border:1px solid var(--oneui-border);padding:10px 18px;border-radius:var(--radius-pill);font-size:13px;font-weight:500;opacity:0;pointer-events:none;transition:all 0.25s ease;z-index:60;box-shadow:0 8px 24px rgba(0,0,0,0.6);}

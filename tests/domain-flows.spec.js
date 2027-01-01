@@ -181,4 +181,60 @@ test.describe('Domain and AI provider flows', () => {
     expect(result.hasFooter).toBe(true);
     expect(result.keepsMotion).toBe(true);
   });
+
+  test('navigation and scrollable views handle overflow', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 480 });
+    await page.goto('/');
+    await page.waitForTimeout(1800);
+    const desktop = await page.evaluate(() => {
+      document.getElementById('auth-section').classList.add('hidden');
+      const ws = document.getElementById('app-workspace');
+      ws.classList.remove('hidden');
+      const side = ws.querySelector(':scope > div');
+      const style = getComputedStyle(side);
+      side.scrollTop = side.scrollHeight;
+      return {
+        overflowY: style.overflowY,
+        scrollHeight: side.scrollHeight,
+        clientHeight: side.clientHeight,
+        scrollTop: side.scrollTop
+      };
+    });
+    expect(desktop.overflowY).toBe('auto');
+    expect(desktop.scrollHeight).toBeGreaterThan(desktop.clientHeight);
+    expect(desktop.scrollTop).toBeGreaterThan(0);
+
+    await page.setViewportSize({ width: 320, height: 640 });
+    const mobile = await page.evaluate(() => {
+      const nav = document.querySelector('.oneui-bottom-nav');
+      const style = getComputedStyle(nav);
+      nav.scrollLeft = nav.scrollWidth;
+      return {
+        overflowX: style.overflowX,
+        scrollWidth: nav.scrollWidth,
+        clientWidth: nav.clientWidth,
+        scrollLeft: nav.scrollLeft
+      };
+    });
+    expect(mobile.overflowX).toBe('auto');
+    expect(mobile.scrollWidth).toBeGreaterThan(mobile.clientWidth);
+    expect(mobile.scrollLeft).toBeGreaterThan(0);
+
+    await page.setViewportSize({ width: 320, height: 420 });
+    const auth = await page.evaluate(() => {
+      const section = document.getElementById('auth-section');
+      document.getElementById('app-workspace').classList.add('hidden');
+      section.classList.remove('hidden');
+      const shell = section.querySelector('.auth-shell');
+      return {
+        overflowY: getComputedStyle(section).overflowY,
+        topGap: shell.getBoundingClientRect().top - section.getBoundingClientRect().top,
+        scrollHeight: section.scrollHeight,
+        clientHeight: section.clientHeight
+      };
+    });
+    expect(auth.overflowY).toBe('auto');
+    expect(auth.topGap).toBeGreaterThanOrEqual(0);
+    expect(auth.scrollHeight).toBeGreaterThan(auth.clientHeight);
+  });
 });

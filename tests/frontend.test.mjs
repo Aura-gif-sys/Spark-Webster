@@ -54,3 +54,10 @@ test('Kinetix template copies AI content into its motion HTML', () => {
   assert.match(html, /websiteState\.templateKey = 'kinetix'/);
   assert.ok(!html.includes("fetch('./kinetix')"));
 });
+
+test('navigation and scrollable views handle overflow', () => {
+  assert.ok(html.includes('#app-workspace > div:first-child{ min-height:0; overflow-y:auto;'));
+  assert.ok(html.includes('overflow-x:auto;overflow-y:hidden;'));
+  assert.ok(html.includes('#auth-section > .auth-shell{ margin:auto; }'));
+  assert.ok(html.includes('#gemini-starter-view{ justify-content:safe center; }'));
+});
