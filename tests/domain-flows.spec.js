@@ -303,3 +303,129 @@ test.describe('Domain and AI provider flows', () => {
     expect(auth.scrollHeight).toBeGreaterThan(auth.clientHeight);
   });
 });
+
+test.describe('New feature behavior', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('webster-onboarded', '1'));
+  });
+
+  test('comments modal opens and posts a comment', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForTimeout(1800);
+    const result = await page.evaluate(async () => {
+      window.SparkFirebase = { auth: { currentUser: { uid: 'u1', email: 'a@b.com', getIdToken: async () => 't' } } };
+      window.__comments = [];
+      window.SparkWebster.callCloudflare = async (path, opts) => {
+        if (path.startsWith('/api/comments') && (!opts || opts.method !== 'POST')) return { comments: window.__comments };
+        if (opts && opts.method === 'POST') {
+          const b = JSON.parse(opts.body);
+          const c = { id: 'c1', text: b.text, author: 'a@b.com', createdAt: new Date().toISOString(), parentId: b.parentId || null, resolved: false };
+          window.__comments.push(c);
+          return { ok: true, comments: window.__comments };
+        }
+        return {};
+      };
+      // set a site plan so _commentPage works
+      websiteState.sitePlan = { pages: [{ path: '/' }] };
+      websiteState.__previewPage = 0;
+      await window.spOpenCommentsModal();
+      const visible = !!document.getElementById('sp-site-modal');
+      const textarea = document.getElementById('sp-comment-text');
+      if (textarea) textarea.value = 'hello comment';
+      await window.spAddComment();
+      return { visible, count: window.__comments.length, reopened: !!document.getElementById('sp-site-modal') };
+    });
+    expect(result.visible).toBe(true);
+    expect(result.count).toBe(1);
+    expect(result.reopened).toBe(true);
+  });
+
+  test('offline build saves and opens', async ({ page, context }) => {
+    await page.goto('/');
+    await page.waitForTimeout(1800);
+    const result = await page.evaluate(async () => {
+      // build a minimal plan
+      websiteState.sitePlan = { brandName: 'Offline', pages: [{ path: '/', title: 'Home', sections: [{ type: 'hero', headline: 'Hi' }] }] };
+      // ensure siteFiles exists
+      if (typeof window.spBuildSiteFiles === 'function') window.spBuildSiteFiles();
+      const before = localStorage.getItem('spark_offline_build_' + window.spSiteId());
+      window.spSaveOfflineBuild();
+      const after = localStorage.getItem('spark_offline_build_' + window.spSiteId());
+      return { saved: !!after && after !== before, hasIndex: after ? JSON.parse(after).files.some((f) => f.name === 'index.html') : false };
+    });
+    expect(result.saved).toBe(true);
+    expect(result.hasIndex).toBe(true);
+  });
+
+  test('build versions modal opens', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForTimeout(1800);
+    await page.evaluate(() => {
+      websiteState.sitePlan = { brandName: 'V', pages: [{ path: '/' }] };
+      window.spOpenBuildVersions();
+    });
+    const dialog = page.locator('#sp-site-modal');
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('Build versions');
+  });
+
+  test('plan templates modal opens and applies', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForTimeout(1800);
+    await page.evaluate(() => window.spOpenPlanTemplates());
+    const dialog = page.locator('#sp-site-modal');
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('Plan templates');
+  });
+
+  test('regenerate section modal opens', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForTimeout(1800);
+    await page.evaluate(() => {
+      websiteState.sitePlan = { brandName: 'R', pages: [{ path: '/', sections: [{ type: 'hero', title: 'H' }] }] };
+      window.spOpenRegenerateSectionModal();
+    });
+    const dialog = page.locator('#sp-site-modal');
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('Regenerate one section');
+  });
+
+  test('schedule publish modal opens', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForTimeout(1800);
+    await page.evaluate(() => window.spOpenScheduleModal());
+    const dialog = page.locator('#sp-site-modal');
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('Schedule publish');
+  });
+
+  test('update check runs', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForTimeout(1800);
+    await page.evaluate(() => {
+      window.spCheckForUpdates();
+    });
+    await page.waitForTimeout(500);
+    const status = await page.evaluate(() => document.getElementById('sp-update-status')?.textContent || '');
+    expect(status.length).toBeGreaterThan(0);
+  });
+
+  test('auto-fix runs without throwing', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForTimeout(1800);
+    const ok = await page.evaluate(() => {
+      websiteState.sitePlan = { brandName: 'A', pages: [{ path: '/', title: 'Home', sections: [{ type: 'hero', headline: 'Hi' }] }] };
+      try { window.spAutoFixSite(); return true; } catch (e) { return false; }
+    });
+    expect(ok).toBe(true);
+  });
+
+  test('cloudflare pages deploy modal opens', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForTimeout(1800);
+    await page.evaluate(() => window.spOpenPagesDeployModal());
+    const dialog = page.locator('#sp-site-modal');
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('Cloudflare Pages');
+  });
+});

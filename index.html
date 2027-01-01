@@ -6917,6 +6917,7 @@ document.addEventListener('DOMContentLoaded', function () {
         + '<button class="sp-btn sp-btn-ghost !h-8" onclick="window.spOpenCommentsModal()">Team comments</button>'
         + '<button class="sp-btn sp-btn-ghost !h-8" onclick="window.spOpenScheduleModal()">Schedule publish</button>'
         + '<button class="sp-btn sp-btn-ghost !h-8" onclick="window.spSaveOfflineBuild()">Save for offline</button>'
+        + '<button class="sp-btn sp-btn-ghost !h-8" onclick="window.spOpenOfflineBuild()">Open offline build</button>'
         body.appendChild(extra);
       }, 0);
       return r;
@@ -7045,32 +7046,73 @@ document.addEventListener('DOMContentLoaded', function () {
     showModal('One-click Cloudflare Pages deploy', body);
   };
 
-  // ---------- Team comments ----------
+  // ---------- Team comments (threaded, resolvable) ----------
+  function _commentPage() { return (getPlan() && getPlan().pages[(st() && st().__previewPage) || 0]?.path) || '/'; }
+  function _renderComments(list) {
+    const byParent = {};
+    list.forEach((c) => { const k = c.parentId || ''; (byParent[k] = byParent[k] || []).push(c); });
+    function renderOne(c, depth) {
+      const replies = (byParent[c.id] || []).map((r) => renderOne(r, depth + 1)).join('');
+      const isOwn = c.author === (window.SparkFirebase?.auth?.currentUser?.email || '');
+      return '<div class="p-2 rounded-lg bg-zinc-950/70 border border-zinc-800" style="margin-left:' + (depth * 12) + 'px">'
+        + '<div class="flex items-center justify-between gap-2"><div class="text-[10px] text-zinc-500">' + esc(c.author || 'anon') + ' · ' + esc((c.createdAt || '').slice(0, 16).replace('T', ' ')) + '</div>'
+        + '<div class="flex items-center gap-1">'
+        + '<button class="text-[10px] text-zinc-400 hover:text-zinc-200" onclick="window.spReplyComment(\'' + c.id + '\')">Reply</button>'
+        + (isOwn ? '<button class="text-[10px] text-rose-400 hover:text-rose-300" onclick="window.spDeleteComment(\'' + c.id + '\')">Delete</button>' : '')
+        + '</div></div>'
+        + '<div class="text-zinc-200 mt-0.5 ' + (c.resolved ? 'line-through opacity-60' : '') + '">' + esc(c.text) + '</div>'
+        + '<label class="mt-1 flex items-center gap-1 text-[10px] text-zinc-500 cursor-pointer"><input type="checkbox" ' + (c.resolved ? 'checked' : '') + ' onchange="window.spResolveComment(\'' + c.id + '\', this.checked)"> Resolved</label>'
+        + replies + '</div>';
+    }
+    const top = (byParent[''] || []).map((c) => renderOne(c, 0)).join('');
+    return top || '<p class="text-zinc-400">No comments yet.</p>';
+  }
   window.spOpenCommentsModal = async function () {
     const bridge = window.SparkWebster;
     if (!bridge || !bridge.callCloudflare) { toast('Worker not connected', 'Save your Worker URL first.', 'error'); return; }
     const siteId = _siteId();
-    const page = (st() && st().__previewPage !== undefined) ? (getPlan() && getPlan().pages[st().__previewPage || 0]?.path) || '/' : '/';
+    const page = _commentPage();
     try {
       const res = await bridge.callCloudflare('/api/comments?siteId=' + encodeURIComponent(siteId) + '&page=' + encodeURIComponent(page));
       const list = Array.isArray(res.comments) ? res.comments : [];
-      const rows = list.length ? list.map((c) => '<div class="p-2 rounded-lg bg-zinc-950/70 border border-zinc-800"><div class="text-[10px] text-zinc-500">' + esc(c.author || 'anon') + ' · ' + esc(c.createdAt || '') + '</div><div class="text-zinc-200 mt-0.5">' + esc(c.text) + '</div></div>').join('') : '<p class="text-zinc-400">No comments yet.</p>';
-      const body = rows + '<textarea id="sp-comment-text" rows="2" class="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-1.5 text-xs text-zinc-200 mt-2" placeholder="Add a comment..."></textarea><button class="sp-btn mt-2" onclick="window.spAddComment()">Add comment</button>';
+      const body = _renderComments(list)
+        + '<textarea id="sp-comment-text" rows="2" class="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-1.5 text-xs text-zinc-200 mt-3" placeholder="Add a comment..."></textarea>'
+        + '<div class="flex gap-2 mt-2"><button class="sp-btn" onclick="window.spAddComment()">Add comment</button><button class="sp-btn sp-btn-ghost" onclick="window.spCloseSiteModal()">Close</button></div>';
       showModal('Team comments (' + page + ')', body);
     } catch (e) { toast('Comments failed', (e && e.message) || '', 'error'); }
   };
-  window.spAddComment = async function () {
+  window.spAddComment = async function (parentId) {
     const bridge = window.SparkWebster;
     const siteId = _siteId();
-    const page = (getPlan() && getPlan().pages[(st().__previewPage || 0)]?.path) || '/';
+    const page = _commentPage();
     const text = (document.getElementById('sp-comment-text')?.value || '').trim();
     if (!text) { toast('Empty', 'Write a comment first.', 'error'); return; }
     try {
-      await bridge.callCloudflare('/api/comments', { method: 'POST', body: JSON.stringify({ siteId, page, text }) });
+      await bridge.callCloudflare('/api/comments', { method: 'POST', body: JSON.stringify({ siteId, page, text, action: 'add', parentId: parentId || null }) });
       toast('Comment added', 'Thanks for the feedback.', 'success');
-      window.spCloseSiteModal();
+      const input = document.getElementById('sp-comment-text');
+      if (input) input.value = '';
       window.spOpenCommentsModal();
     } catch (e) { toast('Comment failed', (e && e.message) || '', 'error'); }
+  };
+  window.spReplyComment = function (id) {
+    const input = document.getElementById('sp-comment-text');
+    if (input) { input.dataset.parent = id; input.focus(); }
+    // override add to include parent
+    const btn = document.querySelector('#sp-site-modal .sp-btn');
+    if (btn) btn.onclick = function () { window.spAddComment(id); };
+  };
+  window.spResolveComment = async function (id, resolved) {
+    const bridge = window.SparkWebster;
+    const siteId = _siteId(); const page = _commentPage();
+    try { await bridge.callCloudflare('/api/comments', { method: 'POST', body: JSON.stringify({ siteId, page, action: 'resolve', id, resolved }) }); }
+    catch (e) { toast('Resolve failed', (e && e.message) || '', 'error'); }
+  };
+  window.spDeleteComment = async function (id) {
+    const bridge = window.SparkWebster;
+    const siteId = _siteId(); const page = _commentPage();
+    try { await bridge.callCloudflare('/api/comments', { method: 'POST', body: JSON.stringify({ siteId, page, action: 'delete', id }) }); window.spOpenCommentsModal(); }
+    catch (e) { toast('Delete failed', (e && e.message) || '', 'error'); }
   };
 
   // ---------- Schedule publish ----------
@@ -7098,15 +7140,46 @@ document.addEventListener('DOMContentLoaded', function () {
     } catch (e) { toast('Schedule failed', (e && e.message) || '', 'error'); }
   };
 
-  // ---------- Save build for offline use ----------
+  // ---------- Save and view build for offline use ----------
   window.spSaveOfflineBuild = function () {
     const files = siteFiles();
     if (!files.length) { toast('No build', 'Build the site with AI first.', 'error'); return; }
     try {
       localStorage.setItem('spark_offline_build_' + _siteId(), JSON.stringify({ savedAt: new Date().toISOString(), files }));
-      toast('Saved for offline', files.length + ' files stored in this browser.', 'success');
+      toast('Saved for offline', files.length + ' files stored in this browser. Open Offline view to browse them.', 'success');
     } catch (e) { toast('Save failed', (e && e.message) || 'Storage full.', 'error'); }
   };
+  window.spOpenOfflineBuild = function () {
+    const raw = localStorage.getItem('spark_offline_build_' + _siteId());
+    if (!raw) { toast('No offline build', 'Save a build for offline first.', 'error'); return; }
+    let data; try { data = JSON.parse(raw); } catch (e) { toast('Bad data', 'Saved build is corrupt.', 'error'); return; }
+    const files = Array.isArray(data.files) ? data.files : [];
+    const index = files.find((f) => f.name === 'index.html');
+    if (!index) { toast('No index.html', 'Saved build is incomplete.', 'error'); return; }
+    // Rewrite asset links to blob URLs so the saved site renders without a server.
+    const urlByName = {};
+    files.forEach((f) => { try { urlByName[f.name] = URL.createObjectURL(new Blob([f.content], { type: _mimeFor(f.name) })); } catch (e) {} });
+    let html = index.content;
+    Object.keys(urlByName).forEach((name) => {
+      const url = urlByName[name];
+      html = html.split('./' + name).join(url);
+      html = html.split(name).join(url);
+    });
+    const blob = new Blob([html], { type: 'text/html' });
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank');
+  };
+  function _mimeFor(name) {
+    if (/\.css$/i.test(name)) return 'text/css';
+    if (/\.js$/i.test(name)) return 'application/javascript';
+    if (/\.json$/i.test(name)) return 'application/json';
+    if (/\.xml$/i.test(name)) return 'application/xml';
+    if (/\.svg$/i.test(name)) return 'image/svg+xml';
+    if (/\.png$/i.test(name)) return 'image/png';
+    if (/\.jpe?g$/i.test(name)) return 'image/jpeg';
+    if (/\.webp$/i.test(name)) return 'image/webp';
+    return 'text/plain';
+  }
 
   // ---------- App version and update check ----------
   window.APP_VERSION = 'c2ec840';

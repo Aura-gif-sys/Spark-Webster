@@ -739,15 +739,39 @@ export default {
       let body = {}; try { body = await request.json(); } catch {}
       const siteId = String(body.siteId || "").trim();
       const page = String(body.page || "/").trim();
-      const text = String(body.text || "").trim();
-      if (!siteId || !text) return json({error: "siteId and text are required"}, 400, cors);
+      if (!siteId) return json({error: "siteId is required"}, 400, cors);
       if (!env || !env.SUBMISSIONS) return json({error: "storage unavailable"}, 503, cors);
       const key = "comments:" + siteId + ":" + page;
       let list = []; try { const raw = await env.SUBMISSIONS.get(key); list = raw ? JSON.parse(raw) : []; } catch {}
-      list.push({ text, author: verifiedEmail || verifiedUid, createdAt: new Date().toISOString() });
-      await env.SUBMISSIONS.put(key, JSON.stringify(list));
-      await audit(env, verifiedUid, "comment.add", {siteId, page});
-      return json({ok: true, comments: list}, 200, cors);
+      const action = String(body.action || "add").trim();
+      if (action === "add") {
+        const text = String(body.text || "").trim();
+        if (!text) return json({error: "text is required"}, 400, cors);
+        const item = { id: String(Date.now()) + '-' + Math.random().toString(36).slice(2, 8), text, author: verifiedEmail || verifiedUid, createdAt: new Date().toISOString(), parentId: body.parentId ? String(body.parentId) : null, resolved: false };
+        list.push(item);
+        await env.SUBMISSIONS.put(key, JSON.stringify(list));
+        await audit(env, verifiedUid, "comment.add", {siteId, page});
+        return json({ok: true, comment: item, comments: list}, 200, cors);
+      }
+      if (action === "resolve") {
+        const id = String(body.id || "").trim();
+        const item = list.find((c) => c.id === id);
+        if (!item) return json({error: "comment not found"}, 404, cors);
+        item.resolved = !!body.resolved;
+        await env.SUBMISSIONS.put(key, JSON.stringify(list));
+        await audit(env, verifiedUid, "comment.resolve", {siteId, page, id});
+        return json({ok: true, comments: list}, 200, cors);
+      }
+      if (action === "delete") {
+        const id = String(body.id || "").trim();
+        const before = list.length;
+        list = list.filter((c) => c.id !== id && c.parentId !== id);
+        if (list.length === before) return json({error: "comment not found"}, 404, cors);
+        await env.SUBMISSIONS.put(key, JSON.stringify(list));
+        await audit(env, verifiedUid, "comment.delete", {siteId, page, id});
+        return json({ok: true, comments: list}, 200, cors);
+      }
+      return json({error: "unknown action"}, 400, cors);
     }
 
     // Per-user AI provider settings. Stored in KV, not in client storage.
