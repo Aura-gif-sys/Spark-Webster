@@ -6134,10 +6134,10 @@ document.addEventListener('DOMContentLoaded', function () {
       const sections = arr(pg.sections).map((s) => {
         if (!s || typeof s !== 'object') return null;
         const type = txt(s.type).toLowerCase();
-        if (['hero', 'features', 'pricing', 'products', 'text', 'contact', 'blog'].indexOf(type) === -1) return null;
+        if (['hero', 'features', 'pricing', 'products', 'text', 'contact'].indexOf(type) === -1) return null;
         const out = { type };
         if (type === 'hero') { out.headline = txt(s.headline); out.subheadline = txt(s.subheadline); out.ctaText = txt(s.ctaText) || 'Get started'; }
-        else if (type === 'features' || type === 'pricing' || type === 'products' || type === 'blog') {
+        else if (type === 'features' || type === 'pricing' || type === 'products') {
           out.title = txt(s.title);
           out.items = arr(s.items).map((it) => ({ title: txt(it && it.title), name: txt(it && it.name), price: txt(it && it.price), desc: txt(it && it.desc) })).filter((it) => it.title || it.name || it.desc);
         } else { out.title = txt(s.title); out.paragraphs = arr(s.paragraphs).map(txt).filter(Boolean); out.email = txt(s.email); }
@@ -6219,14 +6219,11 @@ document.addEventListener('DOMContentLoaded', function () {
         const cards = arr(s.items).map((it) => '<article class="card" data-reveal><div class="plan-name">' + esc(it.name) + '</div><div class="price">' + esc(it.price) + '</div><p>' + esc(it.desc) + '</p><a class="btn" href="' + esc(ctaHref) + '">Choose plan</a></article>').join('');
         parts.push('<section class="section" id="pricing-' + n + '"><div class="wrap"><div class="kicker" data-reveal>Plans</div><h2 class="section-title" data-reveal>' + esc(s.title || 'Plans') + '</h2><div class="cards">' + cards + '</div></div></section>');
       } else if (s.type === 'products') {
-        const cards = arr(s.items).map((it) => '<article class="card" data-reveal>' + (it.image ? '<img src="' + esc(it.image) + '" alt="' + esc(it.name) + '" loading="lazy" style="width:100%;height:160px;object-fit:cover;border-radius:12px;margin-bottom:8px"/>' : '<div class="thumb"><span class="badge">' + esc(it.price) + '</span></div>') + '<h3>' + esc(it.name) + '</h3><p>' + esc(it.desc) + '</p><button class="btn btn-sm" onclick="window.spAddToCart(\'' + esc(it.name).replace(/'/g, "\\'") + '\',\'' + esc(it.price).replace(/'/g, "\\'") + '\')">Add to cart</button></article>').join('');
+        const cards = arr(s.items).map((it) => '<article class="card" data-reveal>' + (it.image ? '<img src="' + esc(it.image) + '" alt="' + esc(it.name) + '" loading="lazy" style="width:100%;height:160px;object-fit:cover;border-radius:12px;margin-bottom:8px"/>' : '<div class="thumb"><span class="badge">' + esc(it.price) + '</span></div>') + '<h3>' + esc(it.name) + '</h3><p>' + esc(it.desc) + '</p></article>').join('');
         parts.push('<section class="section" id="products-' + n + '"><div class="wrap"><div class="kicker" data-reveal>Collection</div><h2 class="section-title" data-reveal>' + esc(s.title || 'Collection') + '</h2><div class="cards">' + cards + '</div></div></section>');
       } else if (s.type === 'text') {
         const paras = arr(s.paragraphs).map((p) => '<p data-reveal style="max-width:720px;color:var(--muted);font-size:15px;margin:0 0 16px">' + esc(p) + '</p>').join('');
         parts.push('<section class="section" id="info-' + n + '"><div class="wrap"><div class="kicker" data-reveal>Details</div><h2 class="section-title" data-reveal>' + esc(s.title || '') + '</h2>' + paras + '</div></section>');
-      } else if (s.type === 'blog') {
-        const posts = arr(s.items).map((it) => '<article class="card" data-reveal><h3>' + esc(it.title || it.name) + '</h3><p>' + esc(it.desc) + '</p><div class="text-[10px] text-zinc-500">' + esc(it.price || '') + '</div></article>').join('');
-        parts.push('<section class="section" id="blog-' + n + '"><div class="wrap"><div class="kicker" data-reveal>Blog</div><h2 class="section-title" data-reveal>' + esc(s.title || 'Latest posts') + '</h2><div class="cards">' + posts + '</div></div></section>');
       } else if (s.type === 'contact') {
         const paras = arr(s.paragraphs).map((p) => '<p data-reveal style="max-width:720px;color:var(--muted);font-size:15px;margin:0 0 16px">' + esc(p) + '</p>').join('');
         const mail = s.email ? '<div class="actions" data-reveal style="justify-content:flex-start"><a class="btn" href="mailto:' + esc(s.email) + '">Email us</a></div>' : '';
@@ -6289,18 +6286,6 @@ document.addEventListener('DOMContentLoaded', function () {
     return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'site';
   }
 
-  function rssXml(pd) {
-    const items = [];
-    (pd.pages || []).forEach((p) => {
-      (p.sections || []).forEach((s) => {
-        if (s.type !== 'blog') return;
-        (s.items || []).forEach((it) => {
-          items.push('  <item><title>' + esc(it.title || it.name) + '</title><description>' + esc(it.desc || '') + '</description><link>' + esc(fileFor(p.path)) + '</link></item>');
-        });
-      });
-    });
-    return '<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>' + esc(pd.brandName) + '</title><description>' + esc(pd.tagline || pd.brandName) + '</description>' + items.join('\n') + '</channel></rss>\n';
-  }
   function sitemapXml(pd) {
     const urls = arr(pd.pages).map((p) => '  <url><loc>https://YOUR-DOMAIN/' + (p.path === '/' ? '' : fileFor(p.path)) + '</loc></url>').join('\n');
     return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls + '\n</urlset>\n';
@@ -6325,7 +6310,6 @@ document.addEventListener('DOMContentLoaded', function () {
     files.push({ name: 'assets/styles.css', content: shell.css });
     files.push({ name: 'assets/plan.json', content: JSON.stringify(pd, null, 2) });
     files.push({ name: 'sitemap.xml', content: sitemapXml(pd) });
-    files.push({ name: 'rss.xml', content: rssXml(pd) });
     files.push({ name: 'robots.txt', content: 'User-agent: *\nAllow: /\n\nSitemap: sitemap.xml\n' });
     files.push({ name: 'render.yaml', content: renderYaml(pd) });
     files.push({ name: 'netlify.toml', content: '[build]\n  publish = "."\n  command = ""\n' });
@@ -6486,7 +6470,6 @@ document.addEventListener('DOMContentLoaded', function () {
       ? '<p class="text-zinc-400">This build has <b>' + count + ' page(s)</b>, a shared stylesheet, sitemap, robots file and deploy files. Download the ZIP, unzip it, then connect a host below.</p>'
         + '<button class="sp-btn" onclick="window.spDownloadSiteZip()">Download full site (ZIP)</button>'
         + '<button class="sp-btn sp-btn-ghost" onclick="window.spExportToGitHubPrompt()">Export to GitHub</button>'
-        + '<button class="sp-btn sp-btn-ghost" onclick="window.spOpenCart()">Cart</button>'
       : '<p class="text-zinc-400">Build the whole site with AI first. Then this panel gives you deploy files for each connector.</p>')
       + card('Render', 'Push the unzipped folder to a Git repo, then choose New, Static Site. Render reads render.yaml. Publish directory is the root (.). Build command is empty.', 'https://dashboard.render.com/select-repo?type=static')
       + card('Cloudflare Pages', 'Open Workers and Pages, then Create, then Pages, then Upload assets. Upload the unzipped files. _headers adds the security headers.', 'https://dash.cloudflare.com/?to=/:account/pages')
@@ -7294,37 +7277,6 @@ document.addEventListener('DOMContentLoaded', function () {
       toast('Scheduled', 'This build will publish at ' + new Date(publishAt).toLocaleString() + '.', 'success');
       window.spCloseSiteModal();
     } catch (e) { toast('Schedule failed', (e && e.message) || '', 'error'); }
-  };
-
-  window.spAddToCart = function (name, price) {
-    const key = 'spark_cart_' + _siteId();
-    const cart = JSON.parse(localStorage.getItem(key) || '[]');
-    cart.push({ name, price, ts: Date.now() });
-    localStorage.setItem(key, JSON.stringify(cart));
-    toast('Added to cart', name, 'success');
-  };
-  window.spOpenCart = function () {
-    const key = 'spark_cart_' + _siteId();
-    const cart = JSON.parse(localStorage.getItem(key) || '[]');
-    if (!cart.length) { toast('Cart empty', 'Add products first.', 'info'); return; }
-    const rows = cart.map((c, i) => '<div class="p-2 rounded bg-zinc-950 border border-zinc-800 flex justify-between text-xs"><span>' + esc(c.name) + '</span><span>' + esc(c.price) + '</span></div>').join('');
-    const body = rows + '<div class="mt-3"><button class="sp-btn" onclick="window.spCheckoutCart()">Checkout</button> <button class="sp-btn sp-btn-ghost" onclick="localStorage.removeItem(\'spark_cart_' + _siteId() + '\');window.spCloseSiteModal();">Clear</button></div>';
-    showModal('Cart', body);
-  };
-  window.spCheckoutCart = async function () {
-    const bridge = window.SparkWebster;
-    const key = 'spark_cart_' + _siteId();
-    const cart = JSON.parse(localStorage.getItem(key) || '[]');
-    if (!cart.length) return;
-    const email = prompt('Your email for the order:');
-    if (!email) return;
-    const items = cart.map((c) => c.name + ' (' + c.price + ')').join(', ');
-    try {
-      await bridge.callCloudflare('/api/forms/submit', { method: 'POST', body: JSON.stringify({ siteId: _siteId(), name: 'Cart order', email, message: 'Order: ' + items }) });
-      localStorage.removeItem(key);
-      toast('Order placed', 'We will contact you.', 'success');
-      window.spCloseSiteModal();
-    } catch (e) { toast('Checkout failed', (e && e.message) || '', 'error'); }
   };
 
   // ---------- Save and view build for offline use ----------
