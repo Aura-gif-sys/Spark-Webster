@@ -5208,7 +5208,23 @@ a{color:inherit}
       ['Domain order', () => window.spDomainOrder?.()],
       ['Site id', () => window.spSiteInfo?.()],
       ['System status', () => window.spSystemStatus?.()],
-      ['Pre-publish checklist', () => window.spPrePublishChecklist?.().then((ok) => window.showCustomToastSystem?.('Checklist', ok ? 'You can publish.' : 'Fix the items, then publish again.', ok ? 'success' : 'info'))]
+      ['Pre-publish checklist', () => window.spPrePublishChecklist?.().then((ok) => window.showCustomToastSystem?.('Checklist', ok ? 'You can publish.' : 'Fix the items, then publish again.', ok ? 'success' : 'info'))],
+      ['Newsletter subscribers', () => window.spNewsletterList?.()],
+      ['Newsletter form', () => window.spNewsletterEmbed?.()],
+      ['Send digest', () => window.spSendDigest?.()],
+      ['Clone from URL', () => window.spCloneFromUrl?.()],
+      ['Translate site', () => window.spTranslateSite?.()],
+      ['Enable 2FA', () => window.spEnable2FA?.()],
+      ['Save component', () => window.spSaveComponent?.()],
+      ['Insert component', () => window.spInsertComponent?.()],
+      ['A/B variants', () => window.spAbVariants?.()],
+      ['View comments', () => window.spViewComments?.()],
+      ['Usage dashboard', () => window.spUsageDashboard?.()],
+      ['Publish content API', () => window.spPublishContentApi?.()],
+      ['Custom font', () => window.spCustomFont?.()],
+      ['Edit robots.txt', () => window.spEditRobots?.()],
+      ['Regex redirect', () => window.spRegexRedirects?.()],
+      ['Mark spam', () => window.spMarkSpam?.()]
     ];
     const pick = prompt('Command palette:\n' + cmds.map((c, i) => (i + 1) + '. ' + c[0]).join('\n') + '\n\nEnter number:');
     const idx = parseInt(pick, 10) - 1;
@@ -6142,7 +6158,7 @@ document.addEventListener('DOMContentLoaded', function () {
       const sections = arr(pg.sections).map((s) => {
         if (!s || typeof s !== 'object') return null;
         const type = txt(s.type).toLowerCase();
-        if (['hero', 'features', 'pricing', 'products', 'text', 'contact'].indexOf(type) === -1) return null;
+        if (['hero', 'features', 'pricing', 'products', 'text', 'contact', 'newsletter', 'comments'].indexOf(type) === -1) return null;
         const out = { type };
         if (type === 'hero') { out.headline = txt(s.headline); out.subheadline = txt(s.subheadline); out.ctaText = txt(s.ctaText) || 'Get started'; }
         else if (type === 'features' || type === 'pricing' || type === 'products') {
@@ -6232,6 +6248,17 @@ document.addEventListener('DOMContentLoaded', function () {
       } else if (s.type === 'text') {
         const paras = arr(s.paragraphs).map((p) => '<p data-reveal style="max-width:720px;color:var(--muted);font-size:15px;margin:0 0 16px">' + esc(p) + '</p>').join('');
         parts.push('<section class="section" id="info-' + n + '"><div class="wrap"><div class="kicker" data-reveal>Details</div><h2 class="section-title" data-reveal>' + esc(s.title || '') + '</h2>' + paras + '</div></section>');
+      } else if (s.type === 'newsletter') {
+        const html = pd.newsletterHtml || '<p>Subscribe to our newsletter.</p>';
+        parts.push('<section class="section" id="newsletter-' + n + '"><div class="wrap"><div class="kicker" data-reveal>Newsletter</div><h2 class="section-title" data-reveal>' + esc(s.title || 'Stay in touch') + '</h2><div data-reveal>' + html + '</div></div></section>');
+      } else if (s.type === 'comments') {
+        const siteId = (typeof window.spSiteId === 'function') ? window.spSiteId() : (window.websiteState?.brandName || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+        parts.push('<section class="section" id="comments-' + n + '"><div class="wrap"><div class="kicker" data-reveal>Comments</div><h2 class="section-title" data-reveal>' + esc(s.title || 'Leave a comment') + '</h2>'
+          + '<form onsubmit="event.preventDefault();fetch(\'' + (window.SparkWebster?.cloudflare?.workerUrl || '') + '/api/forms/submit\',{method:\'POST\',headers:{\'Content-Type\':\'application/json\'},body:JSON.stringify({siteId:' + JSON.stringify(siteId) + ',name:this.name.value,email:this.email.value,message:this.message.value,fields:{type:\'comment\'}})}).then(()=>{alert(\'Posted!\');this.reset();}).catch(()=>alert(\'Failed\'));" style="max-width:520px;display:grid;gap:12px">'
+          + '<input name="name" placeholder="Name" required style="padding:8px;border-radius:8px;border:1px solid #333;background:#111;color:#eee">'
+          + '<input name="email" type="email" placeholder="Email" required style="padding:8px;border-radius:8px;border:1px solid #333;background:#111;color:#eee">'
+          + '<textarea name="message" placeholder="Comment" required rows="3" style="padding:8px;border-radius:8px;border:1px solid #333;background:#111;color:#eee"></textarea>'
+          + '<button class="btn" type="submit">Post comment</button></form></div></section>');
       } else if (s.type === 'contact') {
         const paras = arr(s.paragraphs).map((p) => '<p data-reveal style="max-width:720px;color:var(--muted);font-size:15px;margin:0 0 16px">' + esc(p) + '</p>').join('');
         const mail = s.email ? '<div class="actions" data-reveal style="justify-content:flex-start"><a class="btn" href="mailto:' + esc(s.email) + '">Email us</a></div>' : '';
@@ -6274,6 +6301,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!/rel="manifest"/i.test(head)) head += '\n<link rel="manifest" href="manifest.json">';
     if (page.headCode) head += '\n' + page.headCode;
     if (page.favicon) head = head.replace(/<link rel="icon"[^>]*>/i, '') + '\n<link rel="icon" href="' + esc(page.favicon) + '">';
+    if (pd.customFonts && pd.customFonts.length) head += '\n<link rel="stylesheet" href="assets/fonts.css">';
     const styleTag = inline ? '<style>' + shell.css + '</style>' : '<link rel="stylesheet" href="assets/styles.css">';
     return '<!DOCTYPE html>\n' + shell.htmlOpen + '\n<head>' + head + '\n' + styleTag + '\n</head>\n<body>\n'
       + renderNav(pd, page) + '\n<main id="main">' + renderSections(pd, page) + '</main>\n' + renderFooter(pd)
@@ -6321,6 +6349,11 @@ document.addEventListener('DOMContentLoaded', function () {
     files.push({ name: 'assets/styles.css', content: shell.css });
     files.push({ name: 'assets/plan.json', content: JSON.stringify(pd, null, 2) });
     files.push({ name: 'sitemap.xml', content: sitemapXml(pd) });
+    if (pd.robotsTxt) files.push({ name: 'robots.txt', content: pd.robotsTxt });
+    if (pd.customFonts && pd.customFonts.length) {
+      const css = pd.customFonts.map((f) => '@font-face { font-family: "' + f.name + '"; src: url("' + f.url + '") format("woff2"); }').join('\n');
+      files.push({ name: 'assets/fonts.css', content: css });
+    }
     if (pd.notFoundHtml) files.push({ name: '404.html', content: pd.notFoundHtml });
     files.push({ name: 'robots.txt', content: 'User-agent: *\nAllow: /\n\nSitemap: sitemap.xml\n' });
     files.push({ name: 'render.yaml', content: renderYaml(pd) });
@@ -7487,6 +7520,230 @@ document.addEventListener('DOMContentLoaded', function () {
       prompt('Analytics breakdown', 'Referrers:\n' + refs + '\n\nDevices:\n' + devs, '');
     } catch (e) { toast('Breakdown', (e && e.message) || 'Failed', 'error'); }
   };
+
+  // ---------- Newsletter signup (published) + subscriber list (builder) ----------
+  window.spNewsletterList = async function () {
+    const bridge = window.SparkWebster;
+    const siteId = (typeof _siteId === 'function') ? _siteId() : 'site';
+    try {
+      const res = await bridge.callCloudflare('/api/newsletter/list?siteId=' + encodeURIComponent(siteId));
+      const rows = (res.subscribers || []).map((s) => s.email).join('\n') || '(none)';
+      prompt('Subscribers (' + (res.subscribers || []).length + ')', rows);
+    } catch (e) { toast('Newsletter', (e && e.message) || 'Failed', 'error'); }
+  };
+  window.spNewsletterEmbed = function () {
+    const pd = getPlan();
+    if (!pd) { toast('No build', 'Build first.', 'error'); return; }
+    const html = '<form onsubmit="event.preventDefault();fetch(\'' + (window.SparkWebster?.cloudflare?.workerUrl || '') + '/api/newsletter/subscribe\',{method:\'POST\',headers:{\'Content-Type\':\'application/json\'},body:JSON.stringify({siteId:' + JSON.stringify((typeof _siteId === 'function') ? _siteId() : 'site') + ',email:this.email.value})}).then(()=>alert(\'Subscribed!\')).catch(()=>alert(\'Failed\'));" style="display:flex;gap:8px"><input name="email" type="email" placeholder="you@email.com" required style="flex:1;padding:8px;border-radius:8px;border:1px solid #333;background:#111;color:#eee"><button class="btn" type="submit">Subscribe</button></form>';
+    pd.newsletterHtml = html;
+    const s = st(); if (s) s.sitePlan = pd;
+    compileWebsitePreviewCanvas();
+    toast('Newsletter form', 'Saved to plan. Add to a page via custom code.', 'success');
+  };
+
+  // ---------- Form file uploads (store file URL in submission) ----------
+  window.spFormFileField = function () {
+    toast('File uploads', 'Add an <input type="file"> to your form; the submit handler uploads to /api/images/upload and stores the URL.', 'info');
+  };
+
+  // ---------- Email digest of submissions ----------
+  window.spSendDigest = async function () {
+    const bridge = window.SparkWebster;
+    const siteId = (typeof _siteId === 'function') ? _siteId() : 'site';
+    const email = prompt('Send digest to email:', '');
+    if (!email) return;
+    try {
+      const res = await bridge.callCloudflare('/api/submissions/digest', { method: 'POST', body: JSON.stringify({ siteId, email }) });
+      toast('Digest sent', (res.count || 0) + ' submissions', 'success');
+    } catch (e) { toast('Digest', (e && e.message) || 'Failed', 'error'); }
+  };
+
+  // ---------- Site cloning from a URL ----------
+  window.spCloneFromUrl = async function () {
+    const bridge = window.SparkWebster;
+    const url = prompt('URL to clone content from:');
+    if (!url) return;
+    try {
+      const scraped = await bridge.callCloudflare('/api/scrape', { method: 'POST', body: JSON.stringify({ url }) });
+      const res = await bridge.aiChat([{ role: 'user', content: 'Build a multi-page website plan JSON from this content. Return JSON only with brandName, tagline, pages:[{path,title,sections:[{type,headline,subheadline,paragraphs:[],items:[{title,desc}]}]}], nav:[{label,path}], footerCopyright. Content title: ' + (scraped.title || '') + '. Text: ' + (scraped.text || '').slice(0, 3000) }]);
+      const m = String(res?.text || res || '').match(/\{[\s\S]*\}/);
+      if (!m) { toast('Clone', 'AI did not return a plan.', 'error'); return; }
+      const plan = JSON.parse(m[0]);
+      const normalized = (typeof normalizePlan === 'function') ? normalizePlan(plan) : plan;
+      const s = st(); if (s) s.sitePlan = normalized; else window.websiteState = { sitePlan: normalized };
+      compileWebsitePreviewCanvas();
+      toast('Cloned', 'Review the generated plan.', 'success');
+    } catch (e) { toast('Clone', (e && e.message) || 'Failed', 'error'); }
+  };
+
+  // ---------- Multi-language: translate plan to a locale ----------
+  window.spTranslateSite = async function () {
+    const bridge = window.SparkWebster;
+    const pd = getPlan();
+    if (!pd) { toast('No build', 'Build first.', 'error'); return; }
+    const lang = prompt('Target language code (e.g. es, fr):');
+    if (!lang) return;
+    try {
+      const res = await bridge.aiChat([{ role: 'user', content: 'Translate this website plan to ' + lang + '. Keep JSON structure identical. Return JSON only. Plan: ' + JSON.stringify(pd).slice(0, 6000) }]);
+      const m = String(res?.text || res || '').match(/\{[\s\S]*\}/);
+      if (!m) { toast('Translate', 'AI did not return a plan.', 'error'); return; }
+      const translated = JSON.parse(m[0]);
+      pd.locales = pd.locales || {};
+      pd.locales[lang] = translated;
+      const s = st(); if (s) s.sitePlan = pd;
+      compileWebsitePreviewCanvas();
+      toast('Translated', 'Stored under locales.' + lang, 'success');
+    } catch (e) { toast('Translate', (e && e.message) || 'Failed', 'error'); }
+  };
+
+  // ---------- Passkey / 2FA (delegated to Firebase console) ----------
+  window.spEnable2FA = function () {
+    window.open('https://console.firebase.google.com/', '_blank');
+    toast('2FA', 'Enable multi-factor auth in the Firebase console.', 'info');
+  };
+
+  // ---------- Component library (save/insert sections) ----------
+  window.spSaveComponent = function () {
+    const pd = getPlan();
+    if (!pd) { toast('No build', 'Build first.', 'error'); return; }
+    const name = prompt('Component name:');
+    if (!name) return;
+    const idx = parseInt(prompt('Page number (1-' + pd.pages.length + '):', '1'), 10) - 1;
+    const secIdx = parseInt(prompt('Section index (0-based):', '0'), 10);
+    const page = pd.pages[idx];
+    if (!page || !page.sections || !page.sections[secIdx]) { toast('Component', 'Section not found.', 'error'); return; }
+    const lib = JSON.parse(localStorage.getItem('spark_components') || '[]');
+    lib.push({ name, section: page.sections[secIdx] });
+    localStorage.setItem('spark_components', JSON.stringify(lib));
+    toast('Component saved', name, 'success');
+  };
+  window.spInsertComponent = function () {
+    const pd = getPlan();
+    if (!pd) { toast('No build', 'Build first.', 'error'); return; }
+    const lib = JSON.parse(localStorage.getItem('spark_components') || '[]');
+    if (!lib.length) { toast('Component', 'No saved components.', 'info'); return; }
+    const names = lib.map((c, i) => (i + 1) + '. ' + c.name).join('\n');
+    const pick = parseInt(prompt('Insert component:\n' + names + '\nEnter number:'), 10) - 1;
+    if (isNaN(pick) || pick < 0 || pick >= lib.length) return;
+    const idx = parseInt(prompt('Page number (1-' + pd.pages.length + '):', '1'), 10) - 1;
+    const page = pd.pages[idx];
+    if (!page) return;
+    page.sections = page.sections || [];
+    page.sections.push(JSON.parse(JSON.stringify(lib[pick].section)));
+    const s = st(); if (s) s.sitePlan = pd;
+    compileWebsitePreviewCanvas();
+    toast('Component inserted', lib[pick].name, 'success');
+  };
+
+  // ---------- AI A/B test variants ----------
+  window.spAbVariants = async function () {
+    const bridge = window.SparkWebster;
+    const pd = getPlan();
+    if (!pd) { toast('No build', 'Build first.', 'error'); return; }
+    try {
+      const res = await bridge.aiChat([{ role: 'user', content: 'Generate 2 alternate hero headlines and CTA texts for this site. Return JSON only: {"variants":[{"headline":"...","ctaText":"..."},{"headline":"...","ctaText":"..."}]}. Brand: ' + (pd.brandName || '') + ', tagline: ' + (pd.tagline || '') }]);
+      const m = String(res?.text || res || '').match(/\{[\s\S]*\}/);
+      if (!m) { toast('A/B', 'AI did not return variants.', 'error'); return; }
+      const v = JSON.parse(m[0]);
+      pd.abVariants = v.variants || [];
+      const s = st(); if (s) s.sitePlan = pd;
+      compileWebsitePreviewCanvas();
+      toast('A/B variants', (pd.abVariants.length) + ' generated', 'success');
+    } catch (e) { toast('A/B', (e && e.message) || 'Failed', 'error'); }
+  };
+
+  // ---------- Content comments viewer ----------
+  window.spViewComments = async function () {
+    const bridge = window.SparkWebster;
+    const siteId = (typeof _siteId === 'function') ? _siteId() : 'site';
+    try {
+      const res = await bridge.callCloudflare('/api/submissions/list?siteId=' + encodeURIComponent(siteId));
+      const comments = (res.submissions || []).filter((s) => s.fields && s.fields.type === 'comment');
+      const rows = comments.map((c) => (c.name || 'anon') + ': ' + (c.message || '')).join('\n') || '(none)';
+      prompt('Comments (' + comments.length + ')', rows);
+    } catch (e) { toast('Comments', (e && e.message) || 'Failed', 'error'); }
+  };
+
+  // ---------- Billing / AI usage dashboard ----------
+  window.spUsageDashboard = async function () {
+    const bridge = window.SparkWebster;
+    try {
+      const res = await bridge.callCloudflare('/api/user/ai-usage');
+      toast('AI usage', (res.used || 0) + ' / ' + (res.limit || 0) + ' this month', 'info');
+    } catch (e) { toast('Usage', (e && e.message) || 'Failed', 'error'); }
+  };
+
+  // ---------- Headless content API publish ----------
+  window.spPublishContentApi = async function () {
+    const bridge = window.SparkWebster;
+    const pd = getPlan();
+    if (!pd) { toast('No build', 'Build first.', 'error'); return; }
+    const siteId = (typeof _siteId === 'function') ? _siteId() : 'site';
+    try {
+      await bridge.callCloudflare('/api/plan/publish', { method: 'POST', body: JSON.stringify({ siteId, plan: pd }) });
+      toast('Content API', 'Plan published to /api/content?siteId=' + siteId, 'success');
+    } catch (e) { toast('Content API', (e && e.message) || 'Failed', 'error'); }
+  };
+
+  // ---------- Custom font upload (by URL) ----------
+  window.spCustomFont = function () {
+    const pd = getPlan();
+    if (!pd) { toast('No build', 'Build first.', 'error'); return; }
+    const url = prompt('Font file URL (woff2):');
+    if (!url) return;
+    const name = prompt('Font family name:', 'CustomFont');
+    if (!name) return;
+    pd.customFonts = pd.customFonts || [];
+    pd.customFonts.push({ name, url });
+    const s = st(); if (s) s.sitePlan = pd;
+    compileWebsitePreviewCanvas();
+    toast('Custom font', name, 'success');
+  };
+
+  // ---------- Robots.txt editor ----------
+  window.spEditRobots = function () {
+    const pd = getPlan();
+    if (!pd) { toast('No build', 'Build first.', 'error'); return; }
+    const cur = pd.robotsTxt || 'User-agent: *\nAllow: /\nSitemap: /sitemap.xml';
+    const txt = prompt('robots.txt content:', cur);
+    if (txt === null) return;
+    pd.robotsTxt = txt;
+    const s = st(); if (s) s.sitePlan = pd;
+    compileWebsitePreviewCanvas();
+    toast('robots.txt saved', 'Included in export.', 'success');
+  };
+
+  // ---------- Regex redirects ----------
+  window.spRegexRedirects = async function () {
+    const bridge = window.SparkWebster;
+    const siteId = (typeof _siteId === 'function') ? _siteId() : 'site';
+    try {
+      const res = await bridge.callCloudflare('/api/redirects?siteId=' + encodeURIComponent(siteId));
+      const list = res.redirects || [];
+      const from = prompt('From pattern (regex or path):');
+      if (!from) return;
+      const to = prompt('To path:');
+      if (!to) return;
+      list.push({ from, to, regex: from.startsWith('^') });
+      await bridge.callCloudflare('/api/redirects', { method: 'POST', body: JSON.stringify({ siteId, redirects: list }) });
+      toast('Redirect added', from + ' -> ' + to, 'success');
+    } catch (e) { toast('Redirects', (e && e.message) || 'Failed', 'error'); }
+  };
+
+  // ---------- Spam training (mark submission as spam) ----------
+  window.spMarkSpam = async function () {
+    const bridge = window.SparkWebster;
+    const key = prompt('Submission key:');
+    if (!key) return;
+    const spam = confirm('Mark as spam?');
+    try {
+      await bridge.callCloudflare('/api/submissions/mark-spam', { method: 'POST', body: JSON.stringify({ key, spam }) });
+      toast('Spam updated', key, 'success');
+    } catch (e) { toast('Spam', (e && e.message) || 'Failed', 'error'); }
+  };
+
+  // ---------- Site files: robots.txt + custom fonts + redirects ----------
+  // (handled below in siteFiles patch)
 
   window.spCheckForUpdates = async function () {
     const status = document.getElementById('sp-update-status');

@@ -2305,6 +2305,143 @@ export default {
       return json({ok: true, key, url}, 200, cors);
     }
 
+    // ---------- Newsletter subscribe (public) ----------
+    if (url.pathname === "/api/newsletter/subscribe" && request.method === "POST") {
+      let body = {}; try { body = await request.json(); } catch {}
+      const email = String(body.email || "").trim().toLowerCase();
+      const siteId = String(body.siteId || "site").slice(0, 80);
+      if (!email || !email.includes("@")) return json({error: "valid email required"}, 400, cors);
+      if (env && env.SUBMISSIONS) {
+        try { await env.SUBMISSIONS.put("nl:" + siteId + ":" + email, JSON.stringify({siteId, email, createdAt: new Date().toISOString()})); } catch {}
+      }
+      return json({ok: true}, 200, cors);
+    }
+
+    // ---------- Newsletter list (auth) ----------
+    if (url.pathname === "/api/newsletter/list" && request.method === "GET") {
+      if (!verifiedUid) return json({error: "Unauthorized"}, 401, cors);
+      const siteId = (url.searchParams.get("siteId") || "").trim();
+      if (!siteId) return json({error: "siteId required"}, 400, cors);
+      if (!(await checkSiteRead(env, siteId, verifiedUid, verifiedEmail))) return forbidden(cors);
+      const out = [];
+      if (env && env.SUBMISSIONS) {
+        try {
+          const list = await env.SUBMISSIONS.list({prefix: "nl:" + siteId + ":"});
+          for (const k of (list.keys || [])) {
+            const v = await env.SUBMISSIONS.get(k.name);
+            if (v) { try { out.push(JSON.parse(v)); } catch {} }
+          }
+        } catch {}
+      }
+      return json({subscribers: out}, 200, cors);
+    }
+
+    // ---------- Headless content API (public) ----------
+    if (url.pathname === "/api/content" && request.method === "GET") {
+      const siteId = (url.searchParams.get("siteId") || "").trim();
+      if (!siteId) return json({error: "siteId required"}, 400, cors);
+      // read published plan from KV if stored
+      let plan = null;
+      if (env && env.SUBMISSIONS) {
+        try { const v = await env.SUBMISSIONS.get("plan:" + siteId); if (v) plan = JSON.parse(v); } catch {}
+      }
+      return json({siteId, plan}, 200, cors);
+    }
+
+    // ---------- Scrape URL (auth) ----------
+    if (url.pathname === "/api/scrape" && request.method === "POST") {
+      if (!verifiedUid) return json({error: "Unauthorized"}, 401, cors);
+      let body = {}; try { body = await request.json(); } catch {}
+      const target = String(body.url || "").trim();
+      if (!/^https?:\/\//i.test(target)) return json({error: "valid url required"}, 400, cors);
+      let parsed; try { parsed = new URL(target); } catch { return json({error: "valid url required"}, 400, cors); }
+      if (isBlockedHost(parsed.hostname)) return json({error: "Blocked host"}, 400, cors);
+      try {
+        const r = await fetch(target);
+        const text = await r.text();
+        const titleMatch = text.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+        const title = titleMatch ? titleMatch[1].trim() : "";
+        const stripped = text.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 4000);
+        return json({ok: true, title, text: stripped}, 200, cors);
+      } catch (e) { return json({error: String(e && e.message)}, 500, cors); }
+    }
+
+    // ---------- Mark submission spam (auth) ----------
+    if (url.pathname === "/api/submissions/mark-spam" && request.method === "POST") {
+      if (!verifiedUid) return json({error: "Unauthorized"}, 401, cors);
+      let body = {}; try { body = await request.json(); } catch {}
+      const key = String(body.key || "").trim();
+      if (!key) return json({error: "key required"}, 400, cors);
+      if (env && env.SUBMISSIONS) {
+        try {
+          const v = await env.SUBMISSIONS.get(key);
+          if (v) { const rec = JSON.parse(v); rec.spam = !!body.spam; await env.SUBMISSIONS.put(key, JSON.stringify(rec)); }
+        } catch {}
+      }
+      return json({ok: true}, 200, cors);
+    }
+
+    // ---------- Digest send (auth) ----------
+    if (url.pathname === "/api/submissions/digest" && request.method === "POST") {
+      if (!verifiedUid) return json({error: "Unauthorized"}, 401, cors);
+      let body = {}; try { body = await request.json(); } catch {}
+      const siteId = String(body.siteId || "").trim();
+      const email = String(body.email || "").trim();
+      if (!siteId || !email) return json({error: "siteId and email required"}, 400, cors);
+      if (!(await checkSiteRead(env, siteId, verifiedUid, verifiedEmail))) return forbidden(cors);
+      const subs = [];
+      if (env && env.SUBMISSIONS) {
+        try {
+          const list = await env.SUBMISSIONS.list({prefix: "subm:" + siteId + ":"});
+          for (const k of (list.keys || []).slice(0, 50)) {
+            const v = await env.SUBMISSIONS.get(k.name);
+            if (v) { try { subs.push(JSON.parse(v)); } catch {} }
+          }
+        } catch {}
+      }
+      if (env && env.RESEND_API_KEY) {
+        try {
+          await fetch('https://api.resend.com/emails', {
+            method: 'POST',
+            headers: {'Authorization': 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json'},
+            body: JSON.stringify({from: (env.RESEND_FROM || 'Webster <noreply@webster.local>'), to:[email], subject: 'Submission digest for ' + siteId, text: subs.map((s) => (s.name||'') + ' <' + (s.email||'') + '>\n' + (s.message||'')).join('\n\n---\n\n')})
+          });
+        } catch {}
+      }
+      return json({ok: true, count: subs.length}, 200, cors);
+    }
+
+    // ---------- Store published plan (auth) for content API ----------
+    if (url.pathname === "/api/plan/publish" && request.method === "POST") {
+      if (!verifiedUid) return json({error: "Unauthorized"}, 401, cors);
+      let body = {}; try { body = await request.json(); } catch {}
+      const siteId = String(body.siteId || "").trim();
+      if (!siteId) return json({error: "siteId required"}, 400, cors);
+      if (!(await checkSiteAccess(env, siteId, verifiedUid, "write", verifiedEmail))) return forbidden(cors);
+      try { if (env && env.SUBMISSIONS) await env.SUBMISSIONS.put("plan:" + siteId, JSON.stringify(body.plan || {})); } catch {}
+      return json({ok: true}, 200, cors);
+    }
+
+    // ---------- Redirects store (auth) ----------
+    if (url.pathname === "/api/redirects" && request.method === "GET") {
+      if (!verifiedUid) return json({error: "Unauthorized"}, 401, cors);
+      const siteId = (url.searchParams.get("siteId") || "").trim();
+      if (!siteId) return json({error: "siteId required"}, 400, cors);
+      if (!(await checkSiteRead(env, siteId, verifiedUid, verifiedEmail))) return forbidden(cors);
+      let list = [];
+      if (env && env.SUBMISSIONS) { try { const v = await env.SUBMISSIONS.get("redirects:" + siteId); if (v) list = JSON.parse(v); } catch {} }
+      return json({redirects: list}, 200, cors);
+    }
+    if (url.pathname === "/api/redirects" && request.method === "POST") {
+      if (!verifiedUid) return json({error: "Unauthorized"}, 401, cors);
+      let body = {}; try { body = await request.json(); } catch {}
+      const siteId = String(body.siteId || "").trim();
+      if (!siteId) return json({error: "siteId required"}, 400, cors);
+      if (!(await checkSiteAccess(env, siteId, verifiedUid, "write", verifiedEmail))) return forbidden(cors);
+      try { if (env && env.SUBMISSIONS) await env.SUBMISSIONS.put("redirects:" + siteId, JSON.stringify(body.redirects || [])); } catch {}
+      return json({ok: true}, 200, cors);
+    }
+
     return json({error: "Not found"}, 404, cors);
   },
   async _scheduled(event, env, ctx) {
