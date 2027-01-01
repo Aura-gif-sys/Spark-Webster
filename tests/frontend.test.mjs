@@ -55,6 +55,36 @@ test('Kinetix template copies AI content into its motion HTML', () => {
   assert.ok(!html.includes("fetch('./kinetix')"));
 });
 
+test('AI build creates a whole multi-page site from a structure plan', () => {
+  assert.match(html, /function normalizePlan\(raw\)/);
+  assert.match(html, /function pageHtml\(pd, page, shell, inline\)/);
+  assert.match(html, /function siteFiles\(\)/);
+  assert.match(html, /window\.spBuildSiteFiles = siteFiles/);
+  assert.match(html, /"pages": \[3 to 5 objects/);
+  assert.match(html, /files\.push\(\{ name: 'assets\/styles\.css'/);
+  assert.match(html, /files\.push\(\{ name: 'render\.yaml'/);
+  assert.match(html, /files\.push\(\{ name: 'netlify\.toml'/);
+  assert.match(html, /files\.push\(\{ name: 'sitemap\.xml'/);
+  assert.match(html, /id="sp-plan-pages"/);
+  assert.match(html, /window\.spPreviewPlanPage = function/);
+});
+
+test('build and deploy actions include site check and host connectors', () => {
+  assert.match(html, /onclick="window\.spOpenDeployPanel\(\)"/);
+  assert.match(html, /onclick="window\.spRunSiteCheck\(\)"/);
+  assert.match(html, /window\.spCheckBuiltSite = function/);
+  assert.match(html, /https:\/\/dashboard\.render\.com\/select-repo\?type=static/);
+  assert.match(html, /https:\/\/app\.netlify\.com\/drop/);
+  assert.match(html, /render\.yaml/);
+  assert.match(html, /Broken link:/);
+  assert.match(html, /window\.spDownloadSiteZip = function/);
+});
+
+test('publish uploads the extra plan pages to the Worker', () => {
+  assert.match(html, /bridge\.callCloudflare\('\/api\/pages', \{ method: 'POST'/);
+  assert.match(html, /path: '\/' \+ fileFor\(pg\.path\)/);
+});
+
 test('navigation and scrollable views handle overflow', () => {
   assert.ok(html.includes('#app-workspace > div:first-child{ min-height:0; overflow-y:auto;'));
   assert.ok(html.includes('overflow-x:auto;overflow-y:hidden;'));
