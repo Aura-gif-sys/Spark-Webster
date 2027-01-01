@@ -170,6 +170,41 @@ async function aiLimitFor(env, uid) {
   return limit;
 }
 
+function buildZipBytes(files) {
+  const enc = new TextEncoder();
+  const parts = []; const central = []; let offset = 0;
+  const table = (function () { const t = new Uint32Array(256); for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); t[i] = c >>> 0; } return t; })();
+  const crc32 = (data) => { let c = 0xFFFFFFFF; for (let i = 0; i < data.length; i++) c = table[(c ^ data[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  files.forEach((f) => {
+    const data = enc.encode(String(f.content || ''));
+    const nameBytes = enc.encode(String(f.name || ''));
+    const crc = crc32(data);
+    const local = new Uint8Array(30 + nameBytes.length);
+    const dv = new DataView(local.buffer);
+    dv.setUint32(0, 0x04034b50, true); dv.setUint16(4, 20, true); dv.setUint16(6, 0, true); dv.setUint16(8, 0, true);
+    dv.setUint16(10, 0, true); dv.setUint16(12, 0, true); dv.setUint32(14, crc, true); dv.setUint32(18, data.length, true); dv.setUint32(22, data.length, true); dv.setUint16(26, nameBytes.length, true); dv.setUint16(28, 0, true);
+    local.set(nameBytes, 30);
+    parts.push(local, data);
+    const cdir = new Uint8Array(46 + nameBytes.length);
+    const cdv = new DataView(cdir.buffer);
+    cdv.setUint32(0, 0x02014b50, true); cdv.setUint16(4, 20, true); cdv.setUint16(6, 20, true); cdv.setUint16(8, 0, true); cdv.setUint16(10, 0, true);
+    cdv.setUint16(12, 0, true); cdv.setUint16(14, 0, true); cdv.setUint32(16, crc, true); cdv.setUint32(20, data.length, true); cdv.setUint32(24, data.length, true); cdv.setUint16(28, nameBytes.length, true); cdv.setUint16(30, 0, true); cdv.setUint16(32, 0, true); cdv.setUint16(34, 0, true); cdv.setUint16(36, 0, true); cdv.setUint32(38, 0, true); cdv.setUint32(42, offset, true);
+    cdir.set(nameBytes, 46);
+    central.push(cdir);
+    offset += local.length + data.length;
+  });
+  const centralStart = offset;
+  let centralSize = 0; central.forEach((c) => { centralSize += c.length; });
+  const eocd = new Uint8Array(22);
+  const edv = new DataView(eocd.buffer);
+  edv.setUint32(0, 0x06054b50, true); edv.setUint16(4, 0, true); edv.setUint16(6, 0, true); edv.setUint16(8, files.length, true); edv.setUint16(10, files.length, true); edv.setUint32(12, centralSize, true); edv.setUint32(16, centralStart, true); edv.setUint16(20, 0, true);
+  const all = parts.concat(central, [eocd]);
+  const total = all.reduce((n, a) => n + a.length, 0);
+  const out = new Uint8Array(total); let pos = 0;
+  all.forEach((a) => { out.set(a, pos); pos += a.length; });
+  return out;
+}
+
 async function aiUsageFor(env, uid) {
   const month = monthKey();
   let used = 0;
@@ -655,6 +690,64 @@ export default {
       } catch (e) {
         return json({error: (e && e.message) || "Netlify deploy failed."}, 502, cors);
       }
+    }
+
+    // Proxy a Cloudflare Pages deploy so the browser avoids CORS. Token and account id are used once.
+    if (url.pathname === "/api/deploy/pages" && request.method === "POST") {
+      let body = {}; try { body = await request.json(); } catch {}
+      const cfToken = String(body.token || "").trim();
+      const accountId = String(body.accountId || "").trim();
+      const projectName = String(body.name || "spark-site").trim().replace(/[^a-z0-9-]/gi, "-").toLowerCase() || "spark-site";
+      const files = Array.isArray(body.files) ? body.files : [];
+      if (!cfToken || !accountId) return json({error: "Cloudflare token and account id are required."}, 400, cors);
+      if (!files.length) return json({error: "No files to deploy."}, 400, cors);
+      try {
+        // Create the project if it does not exist.
+        await fetch("https://api.cloudflare.com/client/v4/accounts/" + accountId + "/pages/projects", {
+          method: "POST",
+          headers: { "Authorization": "Bearer " + cfToken, "Content-Type": "application/json" },
+          body: JSON.stringify({ name: projectName, production_branch: "main" })
+        }).catch(() => {});
+        const zipBytes = buildZipBytes(files);
+        const form = new FormData();
+        form.append("file", new Blob([zipBytes], { type: "application/zip" }), projectName + ".zip");
+        const dep = await fetch("https://api.cloudflare.com/client/v4/accounts/" + accountId + "/pages/projects/" + projectName + "/deployments", {
+          method: "POST",
+          headers: { "Authorization": "Bearer " + cfToken },
+          body: form
+        });
+        const data = await dep.json().catch(() => ({}));
+        if (!dep.ok) return json({error: (data.errors && data.errors[0] && data.errors[0].message) || ("Pages deploy failed: " + dep.status)}, 502, cors);
+        const url = (data.result && (data.result.url || (data.result.aliases && data.result.aliases[0]))) || ("https://" + projectName + ".pages.dev");
+        await audit(env, verifiedUid, "deploy.pages", {project: projectName, files: files.length});
+        return json({ok: true, url, id: data.result && data.result.id}, 200, cors);
+      } catch (e) {
+        return json({error: (e && e.message) || "Cloudflare Pages deploy failed."}, 502, cors);
+      }
+    }
+
+    // Simple per-page comments for team review.
+    if (url.pathname === "/api/comments" && request.method === "GET") {
+      const siteId = (url.searchParams.get("siteId") || "").trim();
+      const page = (url.searchParams.get("page") || "/").trim();
+      if (!siteId) return json({comments: []}, 200, cors);
+      if (!env || !env.SUBMISSIONS) return json({comments: []}, 200, cors);
+      let list = []; try { const raw = await env.SUBMISSIONS.get("comments:" + siteId + ":" + page); list = raw ? JSON.parse(raw) : []; } catch {}
+      return json({comments: list}, 200, cors);
+    }
+    if (url.pathname === "/api/comments" && request.method === "POST") {
+      let body = {}; try { body = await request.json(); } catch {}
+      const siteId = String(body.siteId || "").trim();
+      const page = String(body.page || "/").trim();
+      const text = String(body.text || "").trim();
+      if (!siteId || !text) return json({error: "siteId and text are required"}, 400, cors);
+      if (!env || !env.SUBMISSIONS) return json({error: "storage unavailable"}, 503, cors);
+      const key = "comments:" + siteId + ":" + page;
+      let list = []; try { const raw = await env.SUBMISSIONS.get(key); list = raw ? JSON.parse(raw) : []; } catch {}
+      list.push({ text, author: verifiedEmail || verifiedUid, createdAt: new Date().toISOString() });
+      await env.SUBMISSIONS.put(key, JSON.stringify(list));
+      await audit(env, verifiedUid, "comment.add", {siteId, page});
+      return json({ok: true, comments: list}, 200, cors);
     }
 
     // Per-user AI provider settings. Stored in KV, not in client storage.

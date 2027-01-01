@@ -1,5 +1,5 @@
 /* Webster service worker */
-const CACHE = 'webster-shell-v2';
+const CACHE = 'webster-shell-v3';
 const SHELL = ['/index.html'];
 
 self.addEventListener('install', (e) => {

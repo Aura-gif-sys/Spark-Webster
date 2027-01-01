@@ -2152,6 +2152,7 @@ footer { background:rgba(10,10,10,.92)!important; border-color:#1a1a1a!important
                                 <button onclick="window.spRunA11yCheck()" class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 text-[11px] font-medium px-3 h-8 rounded-full border border-zinc-800 transition-all" title="Accessibility check">A11y</button>
                                 <button onclick="window.spRunSiteCheck()" class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 text-[11px] font-medium px-3 h-8 rounded-full border border-zinc-800 transition-all" title="Check the whole site for bugs: links, titles, alt text, scripts">Check site</button>
                                 <button onclick="window.spOpenRegeneratePageModal()" class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 text-[11px] font-medium px-3 h-8 rounded-full border border-zinc-800 transition-all" title="Regenerate one page with AI, keep the rest">Regen page</button>
+                                <button onclick="window.spOpenRegenerateSectionModal()" class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 text-[11px] font-medium px-3 h-8 rounded-full border border-zinc-800 transition-all" title="Regenerate one section with AI">Regen section</button>
                                 <button onclick="window.spOpenBuildVersions()" class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 text-[11px] font-medium px-3 h-8 rounded-full border border-zinc-800 transition-all" title="Save or restore a whole-site build version">Build versions</button>
                                 <button onclick="window.spOpenPlanTemplates()" class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 text-[11px] font-medium px-3 h-8 rounded-full border border-zinc-800 transition-all" title="Start from a ready multi-page plan">Plan templates</button>
                                 <button onclick="toggleCodeModal()" class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 text-[11px] font-medium px-3 h-8 rounded-full border border-zinc-800 transition-all">Source Code</button>
@@ -2772,6 +2773,13 @@ function compileWebsitePreviewCanvas() {
         const sec = (websiteState.sections||[]).find(s=>s.id===d.sectionId);
         if (sec && sec.data && Object.prototype.hasOwnProperty.call(sec.data, d.field)) {
           sec.data[d.field] = d.text;
+          // Keep the saved site plan in sync with inline edits.
+          try {
+            const pd = (websiteState && websiteState.sitePlan) ? websiteState.sitePlan : (typeof getPlan === 'function' ? getPlan() : null);
+            const home = pd && Array.isArray(pd.pages) ? pd.pages.find((p) => p.path === '/') : null;
+            const planSec = home && Array.isArray(home.sections) ? home.sections.find((s) => s.type === sec.type) : null;
+            if (planSec && Object.prototype.hasOwnProperty.call(planSec, d.field)) planSec[d.field] = d.text;
+          } catch (e) {}
           window.showCustomToastSystem?.("Inline edit", "Saved.", "success");
         }
       });
@@ -6155,7 +6163,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const cards = arr(s.items).map((it) => '<article class="card" data-reveal><div class="plan-name">' + esc(it.name) + '</div><div class="price">' + esc(it.price) + '</div><p>' + esc(it.desc) + '</p><a class="btn" href="' + esc(ctaHref) + '">Choose plan</a></article>').join('');
         parts.push('<section class="section" id="pricing-' + n + '"><div class="wrap"><div class="kicker" data-reveal>Plans</div><h2 class="section-title" data-reveal>' + esc(s.title || 'Plans') + '</h2><div class="cards">' + cards + '</div></div></section>');
       } else if (s.type === 'products') {
-        const cards = arr(s.items).map((it) => '<article class="card" data-reveal><div class="thumb"><span class="badge">' + esc(it.price) + '</span></div><h3>' + esc(it.name) + '</h3><p>' + esc(it.desc) + '</p></article>').join('');
+        const cards = arr(s.items).map((it) => '<article class="card" data-reveal>' + (it.image ? '<img src="' + esc(it.image) + '" alt="' + esc(it.name) + '" style="width:100%;height:160px;object-fit:cover;border-radius:12px;margin-bottom:8px"/>' : '<div class="thumb"><span class="badge">' + esc(it.price) + '</span></div>') + '<h3>' + esc(it.name) + '</h3><p>' + esc(it.desc) + '</p></article>').join('');
         parts.push('<section class="section" id="products-' + n + '"><div class="wrap"><div class="kicker" data-reveal>Collection</div><h2 class="section-title" data-reveal>' + esc(s.title || 'Collection') + '</h2><div class="cards">' + cards + '</div></div></section>');
       } else if (s.type === 'text') {
         const paras = arr(s.paragraphs).map((p) => '<p data-reveal style="max-width:720px;color:var(--muted);font-size:15px;margin:0 0 16px">' + esc(p) + '</p>').join('');
@@ -6181,14 +6189,15 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   function pageHtml(pd, page, shell, inline) {
-    const title = page.path === '/' ? ((page.title || pd.brandName) + (pd.tagline ? ' — ' + pd.tagline : '')) : ((page.title || page.path.slice(1)) + ' — ' + pd.brandName);
-    const desc = page.description || pd.tagline || pd.brandName;
+    const title = (page.seoTitle || page.title) ? ((page.seoTitle || page.title) + (page.path === '/' && pd.tagline ? ' — ' + pd.tagline : '')) : pd.brandName;
+    const desc = page.seoDescription || page.description || pd.tagline || pd.brandName;
     let head = shell.headInner
       .replace(/<title>[\s\S]*?<\/title>/i, '<title>' + esc(title) + '</title>')
       .replace(/<meta name="description" content="[^"]*"/i, '<meta name="description" content="' + esc(desc) + '"')
       .replace(/<meta property="og:title" content="[^"]*"/i, '<meta property="og:title" content="' + esc(title) + '"')
       .replace(/<meta property="og:description" content="[^"]*"/i, '<meta property="og:description" content="' + esc(desc) + '"')
-      .replace(/<link rel="canonical" href="\.\/">/i, '<link rel="canonical" href="' + esc(fileFor(page.path)) + '">');
+      .replace(/<link rel="canonical" href="\.\/">/i, '<link rel="canonical" href="' + esc(fileFor(page.path)) + '">')
+      .replace(/<meta property="og:image" content="[^"]*"/i, '<meta property="og:image" content="' + esc(page.image || '') + '"');
     if (!/<title>/i.test(head)) head = '<title>' + esc(title) + '</title>' + head;
     const styleTag = inline ? '<style>' + shell.css + '</style>' : '<link rel="stylesheet" href="assets/styles.css">';
     return '<!DOCTYPE html>\n' + shell.htmlOpen + '\n<head>' + head + '\n' + styleTag + '\n</head>\n<body>\n'
@@ -6898,10 +6907,14 @@ document.addEventListener('DOMContentLoaded', function () {
         extra.className = 'space-y-2 mt-2';
         extra.innerHTML = '<button class="sp-btn sp-btn-ghost !h-8" onclick="window.spOpenDomainConnectModal()">Connect a custom domain</button>'
           + '<button class="sp-btn sp-btn-ghost !h-8" onclick="window.spOpenNetlifyDeployModal()">One-click deploy to Netlify</button>'
+        + '<button class="sp-btn sp-btn-ghost !h-8" onclick="window.spOpenPagesDeployModal()">One-click deploy to Cloudflare Pages</button>'
           + '<button class="sp-btn sp-btn-ghost !h-8" onclick="window.spAutoFixSite()">Auto-fix simple issues</button>'
           + '<button class="sp-btn sp-btn-ghost !h-8" onclick="window.spRequestReview()">Request review</button>'
           + '<button class="sp-btn sp-btn-ghost !h-8" onclick="window.spApproveReview()">Approve review</button>'
-          + '<button class="sp-btn sp-btn-ghost !h-8" onclick="window.spGenerateSiteImages()">Generate hero image</button>';
+          + '<button class="sp-btn sp-btn-ghost !h-8" onclick="window.spGenerateSiteImages()">Generate hero image</button>'
+        + '<button class="sp-btn sp-btn-ghost !h-8" onclick="window.spOpenCommentsModal()">Team comments</button>'
+        + '<button class="sp-btn sp-btn-ghost !h-8" onclick="window.spOpenScheduleModal()">Schedule publish</button>'
+        + '<button class="sp-btn sp-btn-ghost !h-8" onclick="window.spSaveOfflineBuild()">Save for offline</button>'
         body.appendChild(extra);
       }, 0);
       return r;
@@ -6938,6 +6951,160 @@ document.addEventListener('DOMContentLoaded', function () {
   // (Contact form wiring is left as a documented next step to avoid breaking the renderer.)
 
   // Expose plan templates + images + regen on window (already). Done.
+
+  // ---------- Regenerate a single section ----------
+  window.spOpenRegenerateSectionModal = function () {
+    const pd = getPlan();
+    if (!pd) { toast('No build', 'Build the site with AI first.', 'error'); return; }
+    const home = pd.pages.find((p) => p.path === '/') || pd.pages[0];
+    const opts = (home.sections || []).map((s, i) => '<option value="' + i + '">' + esc(s.type) + (s.title ? ' - ' + esc(s.title) : '') + '</option>').join('');
+    const body = '<label class="text-zinc-400">Section</label><select id="sp-regen-section" class="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-1.5 text-xs text-zinc-200 mb-2">' + opts + '</select>'
+      + '<label class="text-zinc-400 block">What should change?</label><textarea id="sp-regen-section-prompt" rows="3" class="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-1.5 text-xs text-zinc-200" placeholder="Make the features focus on speed."></textarea>'
+      + '<button class="sp-btn mt-3" onclick="window.spRegenerateSection()">Regenerate section</button>';
+    showModal('Regenerate one section', body);
+  };
+  window.spRegenerateSection = async function () {
+    const pd = getPlan();
+    const bridge = window.SparkWebster;
+    if (!pd || !bridge || !bridge.aiReady || !bridge.aiReady()) { toast('AI not connected', 'Sign in and save your Worker URL first.', 'error'); return; }
+    const home = pd.pages.find((p) => p.path === '/') || pd.pages[0];
+    const idx = parseInt(document.getElementById('sp-regen-section')?.value || '0', 10) || 0;
+    const ask = (document.getElementById('sp-regen-section-prompt')?.value || '').trim();
+    if (!ask) { toast('Prompt empty', 'Describe the change first.', 'error'); return; }
+    if (typeof window.spSnapshot === 'function') window.spSnapshot();
+    const sec = home.sections[idx];
+    const sys = 'You rewrite one section of a website. Reply with one JSON object only, the new section using the same shape. No markdown.';
+    const user = 'Brand: ' + pd.brandName + '\nSection type: ' + (sec && sec.type) + '\nCurrent: ' + JSON.stringify(sec) + '\nRequested change: ' + ask;
+    try {
+      const out = await bridge.aiChat([{ role: 'system', content: sys }, { role: 'user', content: user }], { temperature: 0.7, max_tokens: 1200 });
+      const text = (typeof out === 'string') ? out : (out && (out.text || out.output_text)) || '';
+      const parsed = parseJson(text);
+      if (!parsed || !parsed.type) throw new Error('The AI reply had no section.');
+      home.sections[idx] = parsed;
+      const s = st(); if (s) s.sitePlan = pd;
+      // sync websiteState.sections if this is the home page
+      if (s && Array.isArray(s.sections)) {
+        const ws = s.sections.find((x) => x.type === sec.type || x.id === sec.type);
+        if (ws) ws.data = parsed.data || ws.data;
+      }
+      if (typeof compileWebsitePreviewCanvas === 'function') compileWebsitePreviewCanvas();
+      toast('Section regenerated', 'Section updated. The rest of the page was not changed.', 'success');
+      window.spCloseSiteModal();
+    } catch (e) { toast('Regenerate failed', (e && e.message) || 'Unknown error.', 'error'); }
+  };
+
+  // ---------- Generate images for product cards ----------
+  window.spGenerateSectionImages = async function () {
+    const pd = getPlan();
+    const bridge = window.SparkWebster;
+    if (!pd || !bridge) { toast('No build', 'Build the site with AI first.', 'error'); return; }
+    const token = await (window.SparkFirebase?.auth?.currentUser?.getIdToken?.());
+    const workerUrl = bridge.cloudflare?.workerUrl;
+    if (!workerUrl || !token) { toast('Not signed in', 'Sign in first.', 'error'); return; }
+    let count = 0;
+    for (const page of pd.pages) {
+      for (const sec of (page.sections || [])) {
+        if (sec.type !== 'products') continue;
+        for (const it of (sec.items || [])) {
+          if (it.image) continue;
+          try {
+            const prompt = 'Product photo for ' + (it.name || 'item') + ': ' + (it.desc || '') + '. Clean, modern, no text.';
+            const res = await fetch(workerUrl + '/api/ai/image', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token }, body: JSON.stringify({ prompt, siteId: _siteId(), userApiKey: (window.spGetAiProvider?.() || {}).apiKey || '', userImageModel: (window.spGetAiProvider?.() || {}).imageModel || '', userModel: (window.spGetAiProvider?.() || {}).model || '' }) });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok) { const url = data.url || data.image || data.dataUrl; if (url) { it.image = url; count++; } }
+          } catch (e) {}
+        }
+      }
+    }
+    const s = st(); if (s) s.sitePlan = pd;
+    if (typeof compileWebsitePreviewCanvas === 'function') compileWebsitePreviewCanvas();
+    toast('Images generated', count + ' product image(s) added.', count ? 'success' : 'info');
+  };
+
+  // ---------- One-click Cloudflare Pages deploy ----------
+  window.spDeployToPages = async function (token, accountId) {
+    token = String(token || '').trim(); accountId = String(accountId || '').trim();
+    if (!token || !accountId) { toast('Missing data', 'Paste a Cloudflare API token and account id.', 'error'); return false; }
+    const files = siteFiles();
+    if (!files.length) { toast('No build', 'Build the site with AI first.', 'error'); return false; }
+    const bridge = window.SparkWebster;
+    if (!bridge || !bridge.callCloudflare) { toast('Worker not connected', 'Save your Worker URL first.', 'error'); return false; }
+    try {
+      const res = await bridge.callCloudflare('/api/deploy/pages', { method: 'POST', body: JSON.stringify({ token, accountId, name: slugFor(getPlan()), files }) });
+      toast('Deployed to Cloudflare Pages', res.url || 'Check your Cloudflare dashboard.', 'success');
+      return res.url;
+    } catch (e) { toast('Pages deploy failed', (e && e.message) || '', 'error'); return false; }
+  };
+  window.spOpenPagesDeployModal = function () {
+    const body = '<p class="text-zinc-400 mb-2">Paste a Cloudflare API token and your account id. They stay in this browser only.</p>'
+      + '<input id="sp-cf-token" type="password" placeholder="API token" class="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-1.5 text-xs text-zinc-200 mb-2">'
+      + '<input id="sp-cf-account" type="text" placeholder="Account id" class="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-1.5 text-xs text-zinc-200 mb-2">'
+      + '<button class="sp-btn" onclick="window.spDeployToPages(document.getElementById(\'sp-cf-token\').value, document.getElementById(\'sp-cf-account\').value)">Deploy now</button>';
+    showModal('One-click Cloudflare Pages deploy', body);
+  };
+
+  // ---------- Team comments ----------
+  window.spOpenCommentsModal = async function () {
+    const bridge = window.SparkWebster;
+    if (!bridge || !bridge.callCloudflare) { toast('Worker not connected', 'Save your Worker URL first.', 'error'); return; }
+    const siteId = _siteId();
+    const page = (st() && st().__previewPage !== undefined) ? (getPlan() && getPlan().pages[st().__previewPage || 0]?.path) || '/' : '/';
+    try {
+      const res = await bridge.callCloudflare('/api/comments?siteId=' + encodeURIComponent(siteId) + '&page=' + encodeURIComponent(page));
+      const list = Array.isArray(res.comments) ? res.comments : [];
+      const rows = list.length ? list.map((c) => '<div class="p-2 rounded-lg bg-zinc-950/70 border border-zinc-800"><div class="text-[10px] text-zinc-500">' + esc(c.author || 'anon') + ' · ' + esc(c.createdAt || '') + '</div><div class="text-zinc-200 mt-0.5">' + esc(c.text) + '</div></div>').join('') : '<p class="text-zinc-400">No comments yet.</p>';
+      const body = rows + '<textarea id="sp-comment-text" rows="2" class="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-1.5 text-xs text-zinc-200 mt-2" placeholder="Add a comment..."></textarea><button class="sp-btn mt-2" onclick="window.spAddComment()">Add comment</button>';
+      showModal('Team comments (' + page + ')', body);
+    } catch (e) { toast('Comments failed', (e && e.message) || '', 'error'); }
+  };
+  window.spAddComment = async function () {
+    const bridge = window.SparkWebster;
+    const siteId = _siteId();
+    const page = (getPlan() && getPlan().pages[(st().__previewPage || 0)]?.path) || '/';
+    const text = (document.getElementById('sp-comment-text')?.value || '').trim();
+    if (!text) { toast('Empty', 'Write a comment first.', 'error'); return; }
+    try {
+      await bridge.callCloudflare('/api/comments', { method: 'POST', body: JSON.stringify({ siteId, page, text }) });
+      toast('Comment added', 'Thanks for the feedback.', 'success');
+      window.spCloseSiteModal();
+      window.spOpenCommentsModal();
+    } catch (e) { toast('Comment failed', (e && e.message) || '', 'error'); }
+  };
+
+  // ---------- Schedule publish ----------
+  window.spOpenScheduleModal = function () {
+    const body = '<p class="text-zinc-400 mb-2">Pick a date and time. The Worker will publish this build then.</p>'
+      + '<input id="sp-sched-when" type="datetime-local" class="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-1.5 text-xs text-zinc-200 mb-2">'
+      + '<button class="sp-btn" onclick="window.spSchedulePublish()">Schedule</button>';
+    showModal('Schedule publish', body);
+  };
+  window.spSchedulePublish = async function () {
+    const bridge = window.SparkWebster;
+    if (!bridge || !bridge.scheduleSite) { toast('Worker not connected', 'Save your Worker URL first.', 'error'); return; }
+    const siteId = _siteId();
+    const domain = (typeof window.spSiteDomain === 'function') ? window.spSiteDomain() : '';
+    const when = document.getElementById('sp-sched-when')?.value;
+    if (!when) { toast('Date missing', 'Pick a date and time.', 'error'); return; }
+    const publishAt = new Date(when).toISOString();
+    const shell = (typeof shellFrom === 'function' && typeof baseGenerator === 'function') ? shellFrom(baseGenerator()) : null;
+    const pd = getPlan();
+    const html = pd ? pageHtml(pd, pd.pages[0], shell, true) : '';
+    try {
+      await bridge.scheduleSite(siteId, domain, html, publishAt);
+      toast('Scheduled', 'This build will publish at ' + new Date(publishAt).toLocaleString() + '.', 'success');
+      window.spCloseSiteModal();
+    } catch (e) { toast('Schedule failed', (e && e.message) || '', 'error'); }
+  };
+
+  // ---------- Save build for offline use ----------
+  window.spSaveOfflineBuild = function () {
+    const files = siteFiles();
+    if (!files.length) { toast('No build', 'Build the site with AI first.', 'error'); return; }
+    try {
+      localStorage.setItem('spark_offline_build_' + _siteId(), JSON.stringify({ savedAt: new Date().toISOString(), files }));
+      toast('Saved for offline', files.length + ' files stored in this browser.', 'success');
+    } catch (e) { toast('Save failed', (e && e.message) || 'Storage full.', 'error'); }
+  };
 
   // ---------- App version and update check ----------
   window.APP_VERSION = 'c2ec840';

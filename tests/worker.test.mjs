@@ -1262,3 +1262,21 @@ test('netlify deploy endpoint requires auth', async () => {
   assert.equal(res.status, 401);
   assert.equal(res.headers.get('Access-Control-Allow-Origin'), ORIGIN);
 });
+
+test('pages deploy endpoint requires auth', async () => {
+  const req = new Request('https://w.example/api/deploy/pages', {
+    method: 'POST', headers: corsHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ token: 't', accountId: 'a', name: 'site', files: [{ name: 'index.html', content: '<h1>hi</h1>' }] })
+  });
+  const res = await worker.fetch(req, ENV);
+  assert.equal(res.status, 401);
+});
+
+test('comments endpoint requires auth for post', async () => {
+  const req = new Request('https://w.example/api/comments', {
+    method: 'POST', headers: corsHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ siteId: 's', page: '/', text: 'hi' })
+  });
+  const res = await worker.fetch(req, ENV);
+  assert.equal(res.status, 401);
+});

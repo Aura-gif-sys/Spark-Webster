@@ -85,6 +85,16 @@ test('publish uploads the extra plan pages to the Worker', () => {
   assert.match(html, /path: '\/' \+ fileFor\(pg\.path\)/);
 });
 
+test('second batch features exist', () => {
+  assert.match(html, /window\.spRegenerateSection = async function/);
+  assert.match(html, /window\.spDeployToPages = async function/);
+  assert.match(html, /window\.spOpenCommentsModal = async function/);
+  assert.match(html, /window\.spOpenScheduleModal = function/);
+  assert.match(html, /window\.spSaveOfflineBuild = function/);
+  assert.match(html, /Save for offline/);
+  assert.match(html, /One-click deploy to Cloudflare Pages/);
+});
+
 test('new follow-up features exist', () => {
   assert.match(html, /window\.spAutoFixSite = function/);
   assert.match(html, /window\.spOpenRegeneratePageModal = function/);
