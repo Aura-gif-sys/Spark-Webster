@@ -182,6 +182,71 @@ test.describe('Domain and AI provider flows', () => {
     expect(result.keepsMotion).toBe(true);
   });
 
+  test('build button writes a whole multi-page site from the AI plan', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForTimeout(1800);
+    const result = await page.evaluate(async () => {
+      const plan = {
+        brandName: 'Prompt Bakery',
+        tagline: 'Fresh bread every day',
+        nav: [
+          { label: 'Home', path: '/' },
+          { label: 'Menu', path: '/menu' },
+          { label: 'Contact', path: '/contact' }
+        ],
+        pages: [
+          { path: '/', title: 'Home', description: 'Bakery home', sections: [
+            { type: 'hero', headline: 'Fresh bread every morning', subheadline: 'Small bakery.', ctaText: 'Order now' },
+            { type: 'features', title: 'Why us', items: [{ title: 'Daily bake', desc: 'Warm bread.' }, { title: 'Local flour', desc: 'From town.' }] }
+          ] },
+          { path: '/menu', title: 'Menu', description: 'Our bread', sections: [
+            { type: 'products', title: 'Counter', items: [{ name: 'Sourdough', price: '$6', desc: 'Slow bread.' }] }
+          ] },
+          { path: '/contact', title: 'Contact', description: 'Talk to us', sections: [
+            { type: 'contact', title: 'Visit', paragraphs: ['Open daily.'], email: 'hi@bakery.test' }
+          ] }
+        ],
+        footerCopyright: '© 2027 Prompt Bakery',
+        socials: ['Instagram']
+      };
+      const raw = JSON.stringify(plan);
+      window.SparkWebster.aiReady = () => true;
+      window.SparkWebster.aiChatStream = async (...args) => {
+        const cb = args[args.length - 1];
+        if (typeof cb === 'function') cb(raw);
+        return raw;
+      };
+      document.getElementById('builder-prompt-input').value = 'A small bakery';
+      await window.triggerAiGeneration();
+      const files = window.spBuildSiteFiles();
+      const byName = (n) => (files.find((f) => f.name === n) || {}).content || '';
+      const issues = window.spCheckBuiltSite().map((i) => i.file + ': ' + i.message);
+      return {
+        pages: websiteState.sitePlan ? websiteState.sitePlan.pages.length : 0,
+        names: files.map((f) => f.name),
+        hasNavMenu: byName('index.html').includes('href="menu.html"'),
+        hasMenuCopy: byName('menu.html').includes('Sourdough'),
+        hasCssLink: byName('index.html').includes('assets/styles.css'),
+        hasContact: byName('contact.html').includes('mailto:hi@bakery.test'),
+        tabs: document.getElementById('sp-plan-pages').textContent,
+        preview: document.getElementById('website-canvas-render-target').innerHTML.includes('Fresh bread every morning'),
+        issues
+      };
+    });
+    expect(result.pages).toBe(3);
+    expect(result.names).toContain('assets/styles.css');
+    expect(result.names).toContain('sitemap.xml');
+    expect(result.names).toContain('render.yaml');
+    expect(result.names).toContain('netlify.toml');
+    expect(result.hasNavMenu).toBe(true);
+    expect(result.hasMenuCopy).toBe(true);
+    expect(result.hasCssLink).toBe(true);
+    expect(result.hasContact).toBe(true);
+    expect(result.tabs).toContain('Menu');
+    expect(result.preview).toBe(true);
+    expect(result.issues).toEqual([]);
+  });
+
   test('navigation and scrollable views handle overflow', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 480 });
     await page.goto('/');

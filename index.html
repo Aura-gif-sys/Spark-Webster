@@ -6005,6 +6005,7 @@ document.addEventListener('DOMContentLoaded', function () {
   const origExportZip = typeof window.spExportZip === 'function' ? window.spExportZip : null;
   const origApplyTemplate = typeof window.spApplyTemplate === 'function' ? window.spApplyTemplate : null;
   const origPublish = typeof window.publishCurrentWebsite === 'function' ? window.publishCurrentWebsite : null;
+  const origTrigger = typeof window.triggerAiGeneration === 'function' ? window.triggerAiGeneration : null;
 
   const planSchema = 'Return JSON with exactly these keys: '
     + '{"brandName": string, "tagline": string, "nav": [3 to 5 objects {"label": string, "path": string}], '
@@ -6418,6 +6419,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
   /* ---------- AI builds the whole website from the structure plan ---------- */
   window.triggerAiGeneration = async function () {
+    // The Kinetix motion starter is one page with its own layout. Keep the single-page AI path for it.
+    const cur = st();
+    if (cur && cur.templateKey === 'kinetix' && origTrigger) return origTrigger.apply(this, arguments);
     const byId = (id) => document.getElementById(id);
     const promptVal = (byId('builder-prompt-input')?.value || '').trim();
     if (!promptVal) { toast('Prompt Empty', 'Write what the site is about first.', 'error'); return; }
@@ -6454,7 +6458,13 @@ document.addEventListener('DOMContentLoaded', function () {
       });
       log('Reply received. Reading the structure plan...');
       progress(74);
-      const pd = normalizePlan(parseJson(out || streamed));
+      const rawPlan = parseJson(out || streamed);
+      if (!rawPlan || !Array.isArray(rawPlan.pages)) {
+        // Older single-page reply. Use the single-page writer instead.
+        if (origTrigger) { closeOverlay(); reset(); return origTrigger.apply(this, arguments); }
+        throw new Error('The AI reply had no page list. Try again.');
+      }
+      const pd = normalizePlan(rawPlan);
       const s = st();
       if (s) s.templateKey = '';
       applyPlan(pd, chosenTheme, chosenColor);
