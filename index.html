@@ -3490,7 +3490,7 @@ document.addEventListener('DOMContentLoaded', function () {
   /* ---------- 9. Exported sites: modern template with smooth scroll ---------- */
   window.generateWebsiteRawHtmlString = function () {
     const state = websiteState;
-    if (!state) return '';
+    if (!state || !Array.isArray(state.sections)) return '';
     const colorMap = { indigo: '#4f46e5', emerald: '#059669', amber: '#d97706', rose: '#e11d48' };
     const accent = colorMap[state.primaryColor] || colorMap.indigo;
     const themes = {

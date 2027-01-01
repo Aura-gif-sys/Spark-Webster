@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 
 function setupPlan(page) {
   return page.evaluate(() => {
-    window.websiteState = {
+    websiteState = {
       brandName: 'Test Brand',
       sitePlan: {
         brandName: 'Test Brand',
@@ -26,7 +26,7 @@ test.describe('Command-palette actions', () => {
     const answers = ['Hi', 'Hello'];
     page.on('dialog', async (d) => { await d.accept(answers.shift()); });
     await page.evaluate(() => window.spFindReplace());
-    const title = await page.evaluate(() => window.websiteState.sitePlan.pages[0].sections[0].headline);
+    const title = await page.evaluate(() => websiteState.sitePlan.pages[0].sections[0].headline);
     expect(title).toBe('Hello');
   });
 
@@ -36,7 +36,7 @@ test.describe('Command-palette actions', () => {
     await setupPlan(page);
     page.on('dialog', async (d) => { await d.accept('<h1>nope</h1>'); });
     await page.evaluate(() => window.spEdit404());
-    const html = await page.evaluate(() => window.websiteState.sitePlan.notFoundHtml);
+    const html = await page.evaluate(() => websiteState.sitePlan.notFoundHtml);
     expect(html).toBe('<h1>nope</h1>');
   });
 
@@ -46,7 +46,7 @@ test.describe('Command-palette actions', () => {
     await setupPlan(page);
     page.on('dialog', async (d) => { await d.accept('Z'); });
     await page.evaluate(() => window.spFavicon());
-    const fav = await page.evaluate(() => window.websiteState.sitePlan.favicon);
+    const fav = await page.evaluate(() => websiteState.sitePlan.favicon);
     expect(fav).toContain('data:image/png');
   });
 
@@ -55,7 +55,7 @@ test.describe('Command-palette actions', () => {
     await page.waitForTimeout(1800);
     await setupPlan(page);
     await page.evaluate(() => window.spOgImage());
-    const og = await page.evaluate(() => window.websiteState.sitePlan.ogImage);
+    const og = await page.evaluate(() => websiteState.sitePlan.ogImage);
     expect(og).toContain('data:image/png');
   });
 
@@ -66,7 +66,7 @@ test.describe('Command-palette actions', () => {
     const answers = ['1', '<meta x>', '<script>y</script>'];
     page.on('dialog', async (d) => { await d.accept(answers.shift()); });
     await page.evaluate(() => window.spPageCode());
-    const r = await page.evaluate(() => ({ h: window.websiteState.sitePlan.pages[0].headCode, b: window.websiteState.sitePlan.pages[0].bodyCode }));
+    const r = await page.evaluate(() => ({ h: websiteState.sitePlan.pages[0].headCode, b: websiteState.sitePlan.pages[0].bodyCode }));
     expect(r.h).toBe('<meta x>');
     expect(r.b).toBe('<script>y</script>');
   });
@@ -90,7 +90,7 @@ test.describe('Command-palette actions', () => {
     });
     await page.evaluate(() => window.spAiSeoPass());
     await page.waitForTimeout(200);
-    const r = await page.evaluate(() => ({ t: window.websiteState.sitePlan.pages[0].seoTitle, d: window.websiteState.sitePlan.pages[0].seoDescription }));
+    const r = await page.evaluate(() => ({ t: websiteState.sitePlan.pages[0].seoTitle, d: websiteState.sitePlan.pages[0].seoDescription }));
     expect(r.t).toBe('T');
     expect(r.d).toBe('D');
   });
