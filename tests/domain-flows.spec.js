@@ -1,6 +1,10 @@
 import { test, expect } from '@playwright/test';
 
 test.describe('Domain and AI provider flows', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('webster-onboarded', '1'));
+  });
+
   test('domain status panel shows DNS, SSL, and live state', async ({ page }) => {
     await page.goto('/');
     await page.waitForTimeout(1800);
@@ -10,6 +14,7 @@ test.describe('Domain and AI provider flows', () => {
         dns: { exists: true, type: 'CNAME', target: 'spark-webster.sparkx.workers.dev', proxied: true }
       });
       document.getElementById('user-domain-display').textContent = 'shop.example';
+      document.getElementById('domain-view').classList.remove('hidden');
       await window.spDomainStatus('shop.example', true);
     });
     const panel = page.locator('#domain-status-panel');
@@ -54,6 +59,7 @@ test.describe('Domain and AI provider flows', () => {
       window.SparkFirebase = { auth: { currentUser: { uid: 'u1', getIdToken: async () => 't' } } };
       window.__testCall = null;
       window.SparkWebster.callCloudflare = async (path, opts) => {
+        if (path.startsWith('/api/user/ai-usage')) return { month: '2027-01', used: 1, limit: 200 };
         window.__testCall = { path, opts };
         return { ok: true, model: 'demo-model', text: 'OK' };
       };
