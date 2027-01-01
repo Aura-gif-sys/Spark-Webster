@@ -544,7 +544,10 @@ export default {
       if (env && env.SUBMISSIONS) {
         const prefix = event === "view" || !event ? "view:" : "evt:" + event + ":";
         const key = prefix + siteId + ":" + Date.now() + ":" + Math.random().toString(36).slice(2, 8);
-        try { await env.SUBMISSIONS.put(key, "1", {expirationTtl: 2592000}); } catch {}
+        const ref = String(body.referrer || "").slice(0, 300);
+        const ua = String(body.userAgent || "").slice(0, 300);
+        const val = (event === "view" || !event) ? JSON.stringify({referrer: ref, ua: ua}) : "1";
+        try { await env.SUBMISSIONS.put(key, val, {expirationTtl: 2592000}); } catch {}
       }
       return json({ok: true}, 200, cors);
     }
@@ -625,6 +628,22 @@ export default {
         if (env && env.SUBMISSIONS) await env.SUBMISSIONS.put(key, JSON.stringify(record));
       } catch (e) {}
       await deliverSubmission(env, record, key);
+
+      // Auto-responder: thank the submitter when Resend is configured.
+      if (env && env.RESEND_API_KEY && env.AUTO_RESPOND !== 'false') {
+        try {
+          await fetch('https://api.resend.com/emails', {
+            method: 'POST',
+            headers: { 'Authorization': 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              from: (env.RESEND_FROM || 'Webster <noreply@webster.local>'),
+              to: [record.email],
+              subject: 'We received your message',
+              text: 'Hi ' + (record.name || 'there') + ',\n\nThanks for reaching out. We received your message and will get back to you soon.\n\n— ' + (env.NOTIFY_EMAIL ? '' : 'The team')
+            })
+          });
+        } catch {}
+      }
 
       return json({ok: true, message: "Thanks. Your message was received."}, 200, cors);
     }
@@ -891,6 +910,30 @@ export default {
         } catch {}
       }
       return json({views, submissions, events}, 200, cors);
+    }
+
+    if (url.pathname === "/api/analytics/breakdown" && request.method === "GET") {
+      const siteId = (url.searchParams.get("siteId") || "").trim();
+      if (!siteId) return json({error: "siteId is required"}, 400, cors);
+      if (!(await checkSiteRead(env, siteId, verifiedUid, verifiedEmail))) return forbidden(cors);
+      const referrers = {}, devices = {};
+      if (env && env.SUBMISSIONS) {
+        try {
+          const list = await env.SUBMISSIONS.list({prefix: "view:" + siteId + ":"});
+          for (const k of (list.keys || [])) {
+            const v = await env.SUBMISSIONS.get(k.name);
+            let rec = {}; try { rec = v ? JSON.parse(v) : {}; } catch {}
+            const r = rec.referrer || '(direct)';
+            referrers[r] = (referrers[r] || 0) + 1;
+            const ua = String(rec.ua || '');
+            const dev = /mobile|android|iphone|ipad/i.test(ua) ? 'mobile' : 'desktop';
+            devices[dev] = (devices[dev] || 0) + 1;
+          }
+        } catch {}
+      }
+      const topRef = Object.entries(referrers).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([k,v])=>({referrer:k,views:v}));
+      const devList = Object.entries(devices).map(([k,v])=>({device:k,views:v}));
+      return json({referrers: topRef, devices: devList}, 200, cors);
     }
 
     // Time-bucketed analytics for charts: views and submissions per day.
@@ -2196,6 +2239,9 @@ export default {
         await purgeSiteCache(env, siteId);
       }
       await audit(env, verifiedUid, "site.publish", {siteId, domain});
+      if (env && env.WEBHOOK_URL) {
+        try { await fetch(env.WEBHOOK_URL, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({event: 'site.published', siteId, domain, at: new Date().toISOString()})}); } catch {}
+      }
       return json({ok: true, status: "published", ssl: "active", siteId, domain, message: "Published. The site is now served at " + domain + " and /s/" + siteId + "."}, 200, cors);
     }
 
