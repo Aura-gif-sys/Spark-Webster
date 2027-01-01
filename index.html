@@ -6157,7 +6157,7 @@ document.addEventListener('DOMContentLoaded', function () {
         + '<h1 data-reveal>' + esc(s.headline || pd.tagline || pd.brandName) + '</h1>'
         + '<p data-reveal>' + esc(s.subheadline || '') + '</p>'
         + imgTag
-        + '<div class="actions" data-reveal><a class="btn" href="' + esc(ctaHref) + '">' + esc(s.ctaText || 'Get started') + '</a><a class="btn btn-ghost" href="' + (page.path === '/' && pd.nav[1] ? esc(hrefFor(pd.nav[1].path)) : 'index.html') + '">' + (page.path === '/' && pd.nav[1] ? esc(pd.nav[1].label) : 'Home') + '</a></div></header>');
+        + '<div class="actions" data-reveal><a class="btn" href="' + esc(ctaHref) + '">' + esc(s.ctaText || 'Get started') + '</a><a class="btn btn-ghost" href="' + (page.path === '/' && pd.nav && pd.nav[1] ? esc(hrefFor(pd.nav[1].path)) : 'index.html') + '">' + (page.path === '/' && pd.nav && pd.nav[1] ? esc(pd.nav[1].label) : 'Home') + '</a></div></header>');
       } else if (s.type === 'features') {
         const cards = arr(s.items).map((it, i) => '<article class="card" data-reveal><div class="num">' + String(i + 1).padStart(2, '0') + '</div><h3>' + esc(it.title || it.name) + '</h3><p>' + esc(it.desc) + '</p></article>').join('');
         parts.push('<section class="section" id="features-' + n + '"><div class="wrap"><div class="kicker" data-reveal>Highlights</div><h2 class="section-title" data-reveal>' + esc(s.title || 'Highlights') + '</h2><div class="cards">' + cards + '</div></div></section>');
