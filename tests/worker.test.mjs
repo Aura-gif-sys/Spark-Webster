@@ -1207,3 +1207,48 @@ test('verify-purchase stores expiry and cron sends a renewal reminder', async ()
     globalThis.fetch = realFetch;
   }
 });
+
+test('AI usage counts only valid requests that are sent', async () => {
+  __resetFirebaseKeysForTests();
+  const { token, jwk } = await makeAiToken();
+  const kv = makeKV();
+  const realFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  globalThis.fetch = async (url, ...rest) => {
+    if (String(url).includes('securetoken@system.gserviceaccount.com')) {
+      return new Response(JSON.stringify({ keys: [jwk] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    if (String(url).includes('example.com/v1/chat/completions')) {
+      upstreamCalls++;
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return realFetch(url, ...rest);
+  };
+  try {
+    const env = { ...ENV, SUBMISSIONS: kv };
+    const callChat = (body) => worker.fetch(new Request('https://w.example/api/ai/chat', {
+      method: 'POST', headers: corsHeaders({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }),
+      body: JSON.stringify(body)
+    }), env);
+    const usage = async () => {
+      const res = await worker.fetch(new Request('https://w.example/api/user/ai-usage', {
+        method: 'GET', headers: corsHeaders({ Authorization: 'Bearer ' + token })
+      }), env);
+      return res.json();
+    };
+
+    let res = await callChat({ messages: [] });
+    assert.equal(res.status, 400);
+    res = await callChat({});
+    assert.equal(res.status, 400);
+    assert.equal((await usage()).used, 0);
+    assert.equal(upstreamCalls, 0);
+
+    res = await callChat({ messages: [{ role: 'user', content: 'hi' }] });
+    assert.equal(res.status, 200);
+    assert.equal(upstreamCalls, 1);
+    assert.equal((await usage()).used, 1);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

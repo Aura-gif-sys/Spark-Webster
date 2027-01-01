@@ -73,4 +73,43 @@ test.describe('Domain and AI provider flows', () => {
     expect(result.call.path).toBe('/api/user/ai-provider/test');
     expect(result.status).toContain('Connection OK');
   });
+
+  test('newer queued offline draft wins over an older cloud draft', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForTimeout(1800);
+    const result = await page.evaluate(async () => {
+      window.SparkFirebase = { auth: { currentUser: { uid: 'u1', getIdToken: async () => 't' } } };
+      const siteId = window.spSiteId();
+      const sections = JSON.parse(JSON.stringify(websiteState.sections || []));
+      const older = new Date(Date.now() - 60000).toISOString();
+      const newer = new Date().toISOString();
+
+      localStorage.removeItem('webster_local_draft');
+      localStorage.setItem('webster_offline_drafts', JSON.stringify({
+        [siteId]: { siteId, state: JSON.stringify({ brandName: 'Queued Newer', sections }), savedAt: newer }
+      }));
+      window.SparkWebster.loadDraft = async () => ({
+        draft: { state: JSON.stringify({ brandName: 'Cloud Older', sections }), savedAt: older }
+      });
+      window.__spDraftRestored = false;
+      const ok = await window.spRestoreDraft();
+      const first = websiteState.brandName;
+
+      const olderQueue = new Date(Date.now() - 120000).toISOString();
+      const newerCloud = new Date().toISOString();
+      localStorage.setItem('webster_offline_drafts', JSON.stringify({
+        [siteId]: { siteId, state: JSON.stringify({ brandName: 'Queue Older', sections }), savedAt: olderQueue }
+      }));
+      window.SparkWebster.loadDraft = async () => ({
+        draft: { state: JSON.stringify({ brandName: 'Cloud Newer', sections }), savedAt: newerCloud }
+      });
+      window.__spDraftRestored = false;
+      const ok2 = await window.spRestoreDraft();
+      return { ok, first, ok2, second: websiteState.brandName };
+    });
+    expect(result.ok).toBe(true);
+    expect(result.first).toBe('Queued Newer');
+    expect(result.ok2).toBe(true);
+    expect(result.second).toBe('Cloud Newer');
+  });
 });

@@ -182,19 +182,23 @@ async function aiUsageFor(env, uid) {
   return {month, used};
 }
 
-async function consumeAiUsage(env, uid) {
-  const month = monthKey();
+async function checkAiQuota(env, uid) {
   const limit = await aiLimitFor(env, uid);
   const usage = await aiUsageFor(env, uid);
   if (limit > 0 && usage.used >= limit) {
-    await audit(env, uid, "ai.quota.exceeded", {month, used: usage.used, limit});
-    return {ok: false, month, used: usage.used, limit};
+    await audit(env, uid, "ai.quota.exceeded", {month: usage.month, used: usage.used, limit});
+    return {ok: false, month: usage.month, used: usage.used, limit};
   }
+  return {ok: true, month: usage.month, used: usage.used, limit};
+}
+
+async function recordAiUsage(env, uid) {
+  const usage = await aiUsageFor(env, uid);
   const next = usage.used + 1;
   if (env && env.SUBMISSIONS) {
-    try { await env.SUBMISSIONS.put("ai:usage:" + uid + ":" + month, JSON.stringify({month, requests: next}), {expirationTtl: 3700 * 24 * 40}); } catch {}
+    try { await env.SUBMISSIONS.put("ai:usage:" + uid + ":" + usage.month, JSON.stringify({month: usage.month, requests: next}), {expirationTtl: 3700 * 24 * 40}); } catch {}
   }
-  return {ok: true, month, used: next, limit};
+  return {month: usage.month, used: next};
 }
 
 function quotaResponse(q, cors) {
@@ -676,8 +680,9 @@ export default {
         // Accept a base URL such as https://api.example.com/v1.
         endpoint = endpoint.replace(/\/+$/, "") + "/chat/completions";
       }
-      const quota = await consumeAiUsage(env, verifiedUid);
+      const quota = await checkAiQuota(env, verifiedUid);
       if (!quota.ok) return quotaResponse(quota, cors);
+      await recordAiUsage(env, verifiedUid);
       try {
         const r = await fetch(endpoint, {
           method: "POST",
@@ -792,8 +797,6 @@ export default {
         await audit(env, verifiedUid, "ai.rate.limited", {endpoint: "image"});
         return json({error: "Too many AI requests. Try again in a minute."}, 429, cors);
       }
-      const imageQuota = await consumeAiUsage(env, verifiedUid);
-      if (!imageQuota.ok) return quotaResponse(imageQuota, cors);
       let body = {}; try { body = await request.json(); } catch {}
       const u = userAiProvider(body);
       let stored = null;
@@ -808,6 +811,10 @@ export default {
       if (!(await checkSiteAccess(env, siteId, verifiedUid, "write", verifiedEmail))) return forbidden(cors);
       const model = u.imageModel || u.model || (stored && (stored.imageModel || stored.model)) || (env && env.AI_IMAGE_MODEL) || "gemini-2.5-flash-image";
       let bytes = null, contentType = "image/png";
+
+      const imageQuota = await checkAiQuota(env, verifiedUid);
+      if (!imageQuota.ok) return quotaResponse(imageQuota, cors);
+      await recordAiUsage(env, verifiedUid);
 
       // Primary: Cloudflare Workers AI (works without external billing).
       if (!bytes && hasCfAi) {
@@ -908,8 +915,6 @@ export default {
         await audit(env, verifiedUid, "ai.rate.limited", {endpoint: "alttext"});
         return json({error: "Too many AI requests. Try again in a minute."}, 429, cors);
       }
-      const alttextQuota = await consumeAiUsage(env, verifiedUid);
-      if (!alttextQuota.ok) return quotaResponse(alttextQuota, cors);
       let body = {}; try { body = await request.json(); } catch {}
       const u = userAiProvider(body);
       let stored = null;
@@ -925,6 +930,9 @@ export default {
         mime = m[1]; b64 = m[2];
       }
       const model = u.model || (stored && stored.model) || (env && env.AI_MODEL) || "gemini-2.0-flash";
+      const alttextQuota = await checkAiQuota(env, verifiedUid);
+      if (!alttextQuota.ok) return quotaResponse(alttextQuota, cors);
+      await recordAiUsage(env, verifiedUid);
       try {
         const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(aiKey), {
           method: "POST",
@@ -1034,8 +1042,6 @@ export default {
         await audit(env, verifiedUid, "ai.rate.limited", {endpoint: "edit"});
         return json({error: "Too many AI requests. Try again in a minute."}, 429, cors);
       }
-      const editQuota = await consumeAiUsage(env, verifiedUid);
-      if (!editQuota.ok) return quotaResponse(editQuota, cors);
       let body = {}; try { body = await request.json(); } catch {}
       const u = userAiProvider(body);
       let stored = null;
@@ -1049,6 +1055,9 @@ export default {
       if (!instruction) return json({error: "instruction is required"}, 400, cors);
       const system = "You are a web editor. Given an HTML document and an instruction, return ONLY the complete modified HTML document. No markdown, no explanation, no code fences.";
       const user = "Instruction: " + instruction + "\n\nHTML:\n" + html;
+      const editQuota = await checkAiQuota(env, verifiedUid);
+      if (!editQuota.ok) return quotaResponse(editQuota, cors);
+      await recordAiUsage(env, verifiedUid);
       try {
         const res = await fetch(baseUrl, {
           method: "POST",
@@ -1153,9 +1162,6 @@ export default {
         await audit(env, verifiedUid, "ai.rate.limited", {endpoint: "chat"});
         return json({error: "Too many AI requests. Try again in a minute."}, 429, cors);
       }
-      const chatQuota = await consumeAiUsage(env, verifiedUid);
-      if (!chatQuota.ok) return quotaResponse(chatQuota, cors);
-
       let body;
       try { body = await request.json(); } catch { return json({error: "Invalid JSON body"}, 400, cors); }
       const u = userAiProvider(body);
@@ -1178,6 +1184,10 @@ export default {
       const payload = {model, messages, stream: wantStream};
       if (typeof body.temperature === "number") payload.temperature = Math.min(1.2, Math.max(0, body.temperature));
       if (Number.isInteger(body.max_tokens) && body.max_tokens > 0) payload.max_tokens = Math.min(4000, body.max_tokens);
+
+      const chatQuota = await checkAiQuota(env, verifiedUid);
+      if (!chatQuota.ok) return quotaResponse(chatQuota, cors);
+      await recordAiUsage(env, verifiedUid);
 
       let upstream;
       try {

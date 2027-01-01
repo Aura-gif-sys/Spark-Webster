@@ -5156,12 +5156,13 @@ document.addEventListener('DOMContentLoaded', function () {
     el.style.color = color || '';
   }
   function spQueueOfflineDraft(siteId, stateStr) {
+    const savedAt = new Date().toISOString();
     try {
       const all = JSON.parse(localStorage.getItem('webster_offline_drafts') || '{}');
-      all[siteId] = { siteId, state: stateStr, savedAt: new Date().toISOString() };
+      all[siteId] = { siteId, state: stateStr, savedAt };
       localStorage.setItem('webster_offline_drafts', JSON.stringify(all));
     } catch (e) {}
-    try { localStorage.setItem('webster_local_draft', JSON.stringify({ siteId, state: stateStr, savedAt: new Date().toISOString() })); } catch (e) {}
+    try { localStorage.setItem('webster_local_draft', JSON.stringify({ siteId, state: stateStr, savedAt })); } catch (e) {}
   }
   window.spOfflineQueueCount = function () {
     try { return Object.keys(JSON.parse(localStorage.getItem('webster_offline_drafts') || '{}')).length; } catch (e) { return 0; }
@@ -5173,8 +5174,17 @@ document.addEventListener('DOMContentLoaded', function () {
     try { all = JSON.parse(localStorage.getItem('webster_offline_drafts') || '{}'); } catch (e) { return 0; }
     let sent = 0;
     for (const siteId of Object.keys(all)) {
+      const queued = all[siteId];
+      if (!queued || typeof queued.state !== 'string') { delete all[siteId]; continue; }
       try {
-        await bridge.saveDraft(siteId, all[siteId].state);
+        // If another device saved a newer cloud draft, drop the older queued copy.
+        if (typeof bridge.loadDraft === 'function') {
+          const cloud = await bridge.loadDraft(siteId);
+          const cloudTs = Date.parse(String(cloud?.draft?.savedAt || '')) || 0;
+          const queuedTs = Date.parse(String(queued.savedAt || '')) || 0;
+          if (cloudTs > queuedTs) { delete all[siteId]; continue; }
+        }
+        await bridge.saveDraft(siteId, queued.state);
         delete all[siteId];
         sent++;
       } catch (e) { break; }
@@ -5221,41 +5231,43 @@ document.addEventListener('DOMContentLoaded', function () {
     const bridge = window.SparkWebster;
     if (!user || window.__spDraftRestored) return false;
     const siteId = window.spSiteId();
-    const restoreState = (st, savedAt, label) => {
-      if (!st || !Array.isArray(st.sections)) return false;
-      window.__spDraftRestored = true;
-      window.spSnapshot?.();
-      Object.keys(websiteState).forEach((k) => delete websiteState[k]);
-      Object.assign(websiteState, st);
-      websiteState.siteId = siteId;
-      renderActiveComponentManagerStack(); compileWebsitePreviewCanvas();
-      autosaveBadge(label + ' ' + new Date(savedAt || Date.now()).toLocaleTimeString(), '#34d399');
-      toast('Draft restored', label === 'Offline draft restored' ? 'Your queued offline draft was loaded.' : 'Your cloud draft was loaded.', 'success');
-      return true;
+    const candidates = [];
+    const addCandidate = (rawState, savedAt, label, source, priority) => {
+      try {
+        const st = typeof rawState === 'string' ? JSON.parse(rawState) : rawState;
+        if (!st || !Array.isArray(st.sections)) return;
+        const ts = Date.parse(String(savedAt || '')) || 0;
+        candidates.push({ st, savedAt, label, source, priority, ts });
+      } catch (e) {}
     };
     if (bridge?.cloudflare?.workerUrl) {
       try {
         const res = await bridge.loadDraft(siteId);
-        if (res.draft && res.draft.state) {
-          const st = JSON.parse(res.draft.state);
-          if (restoreState(st, res.draft.savedAt, 'Draft restored')) return true;
-        }
+        if (res.draft && res.draft.state) addCandidate(res.draft.state, res.draft.savedAt, 'Cloud draft restored', 'cloud', 1);
       } catch (e) {}
     }
-    // Offline fallback: queued draft for this site, then the last local draft.
     try {
       const queue = JSON.parse(localStorage.getItem('webster_offline_drafts') || '{}');
-      if (queue[siteId] && queue[siteId].state) {
-        if (restoreState(JSON.parse(queue[siteId].state), queue[siteId].savedAt, 'Offline draft restored')) return true;
-      }
+      if (queue[siteId] && queue[siteId].state) addCandidate(queue[siteId].state, queue[siteId].savedAt, 'Offline draft restored', 'offline', 3);
     } catch (e) {}
     try {
       const local = JSON.parse(localStorage.getItem('webster_local_draft') || 'null');
-      if (local && local.siteId === siteId && local.state) {
-        if (restoreState(JSON.parse(local.state), local.savedAt, 'Local draft restored')) return true;
-      }
+      if (local && local.siteId === siteId && local.state) addCandidate(local.state, local.savedAt, 'Local draft restored', 'local', 2);
     } catch (e) {}
-    return false;
+    if (!candidates.length) return false;
+    // Newest savedAt wins. On equal timestamps, prefer the offline queue, then local, then cloud.
+    candidates.sort((a, b) => (b.ts - a.ts) || (b.priority - a.priority));
+    const best = candidates[0];
+    window.__spDraftRestored = true;
+    window.spSnapshot?.();
+    Object.keys(websiteState).forEach((k) => delete websiteState[k]);
+    Object.assign(websiteState, best.st);
+    websiteState.siteId = siteId;
+    renderActiveComponentManagerStack(); compileWebsitePreviewCanvas();
+    autosaveBadge(best.label + ' ' + new Date(best.savedAt || Date.now()).toLocaleTimeString(), '#34d399');
+    const msg = best.source === 'offline' ? 'Your queued offline draft was loaded.' : best.source === 'local' ? 'Your local draft was loaded.' : 'Your cloud draft was loaded.';
+    toast('Draft restored', msg, 'success');
+    return true;
   };
 
   /* ---------- 5. Pre-publish checklist ---------- */

@@ -35,3 +35,8 @@ test('AI provider test, usage cap, offline queue, template gallery, duplicate si
   assert.match(html, /sp-a11y-focus/);
   assert.match(html, /sp-skip-link/);
 });
+
+test('offline restore picks the newest draft and flush keeps newer cloud state', () => {
+  assert.match(html, /candidates\.sort\(\(a, b\) => \(b\.ts - a\.ts\) \|\| \(b\.priority - a\.priority\)\)/);
+  assert.match(html, /cloudTs > queuedTs/);
+});
