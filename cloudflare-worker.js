@@ -603,6 +603,16 @@ export default {
         name: String(body.name || "").slice(0, 120),
         email: String(body.email).slice(0, 200),
         message: String(body.message || "").slice(0, 2000),
+        fields: (function () {
+          const out = {};
+          const skip = new Set(['siteId','name','email','message','website','url','hp','turnstileToken','ab']);
+          for (const [k, v] of Object.entries(body || {})) {
+            if (skip.has(k)) continue;
+            if (typeof v === 'string') out[k] = v.slice(0, 2000);
+            else if (v !== null && v !== undefined) out[k] = String(v).slice(0, 2000);
+          }
+          return out;
+        })(),
         createdAt: new Date().toISOString(),
         ip: request.headers.get("CF-Connecting-IP") || "",
         spam: false,
@@ -881,6 +891,106 @@ export default {
         } catch {}
       }
       return json({views, submissions, events}, 200, cors);
+    }
+
+    // Time-bucketed analytics for charts: views and submissions per day.
+    if (url.pathname === "/api/analytics/timeseries" && request.method === "GET") {
+      const siteId = (url.searchParams.get("siteId") || "").trim();
+      if (!siteId) return json({error: "siteId is required"}, 400, cors);
+      if (!(await checkSiteRead(env, siteId, verifiedUid, verifiedEmail))) return forbidden(cors);
+      const buckets = {};
+      const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
+      if (env && env.SUBMISSIONS) {
+        try {
+          const list = await env.SUBMISSIONS.list({prefix: "view:" + siteId + ":"});
+          for (const k of (list.keys || [])) {
+            const parts = k.name.split(":");
+            const ts = parseInt(parts[2], 10);
+            if (!Number.isFinite(ts)) continue;
+            const d = dayOf(ts);
+            if (!buckets[d]) buckets[d] = {date: d, views: 0, submissions: 0};
+            buckets[d].views++;
+          }
+        } catch {}
+        try {
+          const list = await env.SUBMISSIONS.list({prefix: "subm:" + siteId + ":"});
+          for (const k of (list.keys || [])) {
+            const parts = k.name.split(":");
+            const ts = parseInt(parts[2], 10);
+            if (!Number.isFinite(ts)) continue;
+            const d = dayOf(ts);
+            if (!buckets[d]) buckets[d] = {date: d, views: 0, submissions: 0};
+            buckets[d].submissions++;
+          }
+        } catch {}
+      }
+      const series = Object.values(buckets).sort((a, b) => a.date.localeCompare(b.date));
+      return json({siteId, series}, 200, cors);
+    }
+
+    // Lightweight presence for the builder: who is viewing/editing a site.
+    if (url.pathname === "/api/presence" && request.method === "GET") {
+      const siteId = (url.searchParams.get("siteId") || "").trim();
+      if (!siteId) return json({users: []}, 200, cors);
+      if (!(await checkSiteRead(env, siteId, verifiedUid, verifiedEmail))) return forbidden(cors);
+      if (!env || !env.SUBMISSIONS) return json({users: []}, 200, cors);
+      let rec = {}; try { const raw = await env.SUBMISSIONS.get("presence:" + siteId); rec = raw ? JSON.parse(raw) : {}; } catch {}
+      const now = Date.now();
+      const users = Object.entries(rec).filter(([, v]) => now - (v.lastSeen || 0) < 90000).map(([uid, v]) => ({uid, email: v.email || uid, lastSeen: v.lastSeen}));
+      return json({users}, 200, cors);
+    }
+    if (url.pathname === "/api/presence" && request.method === "POST") {
+      const siteId = (url.searchParams.get("siteId") || "").trim();
+      if (!siteId) return json({error: "siteId is required"}, 400, cors);
+      if (!(await checkSiteAccess(env, siteId, verifiedUid, "read", verifiedEmail))) return forbidden(cors);
+      if (!env || !env.SUBMISSIONS) return json({ok: true}, 200, cors);
+      let rec = {}; try { const raw = await env.SUBMISSIONS.get("presence:" + siteId); rec = raw ? JSON.parse(raw) : {}; } catch {}
+      rec[verifiedUid] = {email: verifiedEmail || verifiedUid, lastSeen: Date.now()};
+      // Prune stale entries.
+      const now = Date.now();
+      for (const k of Object.keys(rec)) if (now - (rec[k].lastSeen || 0) > 300000) delete rec[k];
+      try { await env.SUBMISSIONS.put("presence:" + siteId, JSON.stringify(rec)); } catch {}
+      return json({ok: true}, 200, cors);
+    }
+
+    // GitHub export: push a build to the user's repository via the GitHub API.
+    if (url.pathname === "/api/export/github" && request.method === "POST") {
+      let body = {}; try { body = await request.json(); } catch {}
+      const token = String(body.token || "").trim();
+      const repo = String(body.repo || "").trim();
+      const files = Array.isArray(body.files) ? body.files : [];
+      if (!token || !repo) return json({error: "GitHub token and repo (owner/name) are required."}, 400, cors);
+      if (!files.length) return json({error: "No files to export."}, 400, cors);
+      try {
+        // Get default branch ref.
+        const refRes = await fetch("https://api.github.com/repos/" + repo + "/git/ref/heads/main", {headers: {Authorization: "Bearer " + token, "Accept": "application/vnd.github+json", "User-Agent": "spark-webster"}});
+        let parentSha = null, baseTree = null;
+        if (refRes.ok) { const r = await refRes.json(); parentSha = r.object && r.object.sha; }
+        // Create blobs for each file.
+        const treeEntries = [];
+        for (const f of files) {
+          const blobRes = await fetch("https://api.github.com/repos/" + repo + "/git/blobs", {method: "POST", headers: {Authorization: "Bearer " + token, "Accept": "application/vnd.github+json", "Content-Type": "application/json", "User-Agent": "spark-webster"}, body: JSON.stringify({content: String(f.content || ""), encoding: "utf-8"})});
+          const blob = await blobRes.json().catch(() => ({}));
+          if (!blobRes.ok || !blob.sha) throw new Error(blob.message || "blob failed");
+          treeEntries.push({path: String(f.name), mode: "100644", type: "blob", sha: blob.sha});
+        }
+        const treeRes = await fetch("https://api.github.com/repos/" + repo + "/git/trees", {method: "POST", headers: {Authorization: "Bearer " + token, "Accept": "application/vnd.github+json", "Content-Type": "application/json", "User-Agent": "spark-webster"}, body: JSON.stringify({base_tree: baseTree, tree: treeEntries})});
+        const tree = await treeRes.json().catch(() => ({}));
+        if (!treeRes.ok || !tree.sha) throw new Error(tree.message || "tree failed");
+        const commitRes = await fetch("https://api.github.com/repos/" + repo + "/git/commits", {method: "POST", headers: {Authorization: "Bearer " + token, "Accept": "application/vnd.github+json", "Content-Type": "application/json", "User-Agent": "spark-webster"}, body: JSON.stringify({message: "Deploy from Spark-Webster", tree: tree.sha, parents: parentSha ? [parentSha] : []})});
+        const commit = await commitRes.json().catch(() => ({}));
+        if (!commitRes.ok || !commit.sha) throw new Error(commit.message || "commit failed");
+        // Update or create main ref.
+        if (parentSha) {
+          await fetch("https://api.github.com/repos/" + repo + "/git/refs/heads/main", {method: "PATCH", headers: {Authorization: "Bearer " + token, "Accept": "application/vnd.github+json", "Content-Type": "application/json", "User-Agent": "spark-webster"}, body: JSON.stringify({sha: commit.sha, force: true})});
+        } else {
+          await fetch("https://api.github.com/repos/" + repo + "/git/refs", {method: "POST", headers: {Authorization: "Bearer " + token, "Accept": "application/vnd.github+json", "Content-Type": "application/json", "User-Agent": "spark-webster"}, body: JSON.stringify({ref: "refs/heads/main", sha: commit.sha})});
+        }
+        await audit(env, verifiedUid, "export.github", {repo, files: files.length});
+        return json({ok: true, commit: commit.sha, url: "https://github.com/" + repo}, 200, cors);
+      } catch (e) {
+        return json({error: (e && e.message) || "GitHub export failed."}, 502, cors);
+      }
     }
 
     if (url.pathname === "/api/share/create" && request.method === "POST") {

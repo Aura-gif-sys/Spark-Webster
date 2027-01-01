@@ -2137,6 +2137,7 @@ footer { background:rgba(10,10,10,.92)!important; border-color:#1a1a1a!important
                                 <button onclick="window.spInsertSectionTemplatePrompt()" class="sp-btn sp-btn-ghost !h-8" title="Insert a saved section template">InsTpl</button>
                                 <button onclick="window.spToggleDarkMode()" class="sp-btn sp-btn-ghost !h-8" title="Toggle dark mode for the published site">Dark</button>
                                 <button onclick="window.spToggleCookieConsent()" class="sp-btn sp-btn-ghost !h-8" title="Toggle cookie consent banner">Cookie</button>
+                                <button onclick="window.spEditFormFields()" class="sp-btn sp-btn-ghost !h-8" title="Define custom fields for the contact form">FormFld</button>
                                 <button onclick="window.spExportBundle()" class="sp-btn sp-btn-ghost !h-8" title="Download HTML + sitemap + robots">Bundle</button>
                                 <button onclick="window.spAIEditInPlace()" class="sp-btn sp-btn-ghost !h-8" title="Edit the current site with AI">AI Edit</button>
                                 <button onclick="window.spShowTemplates()" class="sp-btn sp-btn-ghost !h-8" title="Browse templates">Templates</button>
@@ -2381,6 +2382,7 @@ let websiteState = {
     theme: "modern",        // modern, minimalist, dark-elegant, neon-cyber
     darkMode: false,
     cookieConsent: false,
+    formFields: [],
     sectionTemplates: [],
     sections: [
         {
@@ -4455,7 +4457,22 @@ a{color:inherit}
       const v = res?.views || 0, sub = res?.submissions || 0, ev = res?.events || 0;
       const max = Math.max(v, sub, ev, 1);
       const bar = (label, val, color) => '<div style="display:flex;align-items:center;gap:8px;margin:4px 0"><span style="width:90px;font-size:11px">' + label + '</span><div style="flex:1;height:14px;background:#1f2937;border-radius:4px;overflow:hidden"><div style="width:' + Math.round(val/max*100) + '%;height:100%;background:' + color + '"></div></div><span style="font-size:11px;width:40px;text-align:right">' + val + '</span></div>';
-      el.innerHTML = bar('Views', v, '#6366f1') + bar('Submissions', sub, '#10b981') + bar('Events', ev, '#f59e0b');
+      let tsHtml = '';
+      try {
+        const ts = await bridge.callCloudflare('/api/analytics/timeseries?siteId=' + encodeURIComponent(siteId));
+        const series = ts?.series || [];
+        if (series.length) {
+          const W = 280, H = 90, pad = 6;
+          const maxV = Math.max(1, ...series.map((d) => d.views || 0));
+          const pts = series.map((d, i) => {
+            const x = pad + (i / Math.max(1, series.length - 1)) * (W - pad*2);
+            const y = H - pad - ((d.views || 0) / maxV) * (H - pad*2);
+            return x + ',' + y;
+          }).join(' ');
+          tsHtml = '<div style="margin-top:8px"><div style="font-size:10px;color:#9ca3af;margin-bottom:4px">Views over time</div><svg width="' + W + '" height="' + H + '" style="background:#0b1220;border-radius:6px"><polyline points="' + pts + '" fill="none" stroke="#6366f1" stroke-width="2"/></svg></div>';
+        }
+      } catch (e) {}
+      el.innerHTML = bar('Views', v, '#6366f1') + bar('Submissions', sub, '#10b981') + bar('Events', ev, '#f59e0b') + tsHtml;
     } catch (e) { el.textContent = e?.message || 'Failed to load.'; }
   };
 
@@ -4563,6 +4580,25 @@ a{color:inherit}
     websiteState.cookieConsent = !websiteState.cookieConsent;
     renderActiveComponentManagerStack(); compileWebsitePreviewCanvas();
     window.showCustomToastSystem?.('Cookie banner', websiteState.cookieConsent ? 'On' : 'Off', 'success');
+  };
+  window.spEditFormFields = function () {
+    const current = JSON.stringify(websiteState.formFields || [], null, 2);
+    const input = prompt('Form fields as JSON array, e.g. [{"name":"company","label":"Company","type":"text","required":true}]', current === '[]' ? '' : current);
+    if (input === null) return;
+    let parsed = [];
+    if (input.trim()) { try { parsed = JSON.parse(input); if (!Array.isArray(parsed)) throw new Error('not array'); } catch (e) { window.showCustomToastSystem?.('Invalid JSON', e.message, 'error'); return; } }
+    websiteState.formFields = parsed;
+    renderActiveComponentManagerStack(); compileWebsitePreviewCanvas();
+    window.showCustomToastSystem?.('Form fields', parsed.length + ' fields saved.', 'success');
+  };
+  window.spGeneratePrivacyPolicy = function () {
+    const brand = (websiteState.brandName || 'Our Site');
+    const email = (websiteState.contactEmail || 'contact@example.com');
+    const text = '# Privacy Policy\n\n' + brand + ' respects your privacy. This policy explains what data we collect and how we use it.\n\n## Data we collect\n- Contact form submissions (name, email, message).\n- Basic analytics (page views, referrers).\n\n## Cookies\nWe use cookies for analytics and to remember your preferences. You can disable cookies in your browser.\n\n## Contact\nQuestions about this policy: ' + email + '\n';
+    const blob = new Blob([text], {type: 'text/plain'});
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'privacy-policy.md'; a.click();
+    URL.revokeObjectURL(a.href);
+    window.showCustomToastSystem?.('Privacy policy', 'Downloaded.', 'success');
   };
   window.spToggleDarkMode = function () {
     websiteState.darkMode = !websiteState.darkMode;
@@ -5508,7 +5544,7 @@ document.addEventListener('DOMContentLoaded', function () {
       const res = await bridge.callCloudflare('/api/forms/list?siteId=' + encodeURIComponent(siteId) + '&folder=' + encodeURIComponent(formsFolder));
       const list = Array.isArray(res.submissions) ? res.submissions : [];
       const tab = (f, label) => '<button class="sp-btn sp-btn-sm sp-btn-ghost !h-7" onclick="window.spFormsFolder(\'' + f + '\')"' + (formsFolder === f ? ' style="border-color:#6366f1;color:#c7d2fe"' : '') + '>' + label + '</button>';
-      const head = '<div style="display:flex;gap:4px;margin-bottom:4px">' + tab('inbox', 'Inbox') + tab('spam', 'Spam') + '</div>';
+      const head = '<div style="display:flex;gap:4px;margin-bottom:4px">' + tab('inbox', 'Inbox') + tab('spam', 'Spam') + '<button class="sp-btn sp-btn-ghost !h-7 !text-[10px]" onclick="window.spExportFormsCsv()">Export CSV</button></div>';
       if (!list.length) { el.innerHTML = head + '<div class="text-[11px] text-zinc-500">No ' + (formsFolder === 'spam' ? 'spam' : 'submissions') + ' yet.</div>'; return; }
       const badge = (d) => {
         const map = { sent: ['Sent', '#34d399'], failed: ['Failed to send', '#fb7185'], none: ['Not sent (no email or webhook set)', '#a1a1aa'], pending: ['Pending', '#fbbf24'] };
@@ -5522,6 +5558,23 @@ document.addEventListener('DOMContentLoaded', function () {
         + '</div></div>').join('');
     } catch (e) { el.textContent = e?.message || 'Failed to load.'; }
   };
+  window.spExportFormsCsv = async function () {
+    const bridge = window.SparkWebster;
+    const siteId = window.spSiteId();
+    try {
+      const res = await bridge.callCloudflare('/api/forms/list?siteId=' + encodeURIComponent(siteId) + '&folder=' + encodeURIComponent(formsFolder));
+      const list = Array.isArray(res.submissions) ? res.submissions : [];
+      const keys = ['name','email','message','createdAt','delivery'].concat(Object.keys(list.reduce((a, s) => Object.assign(a, s.fields || {}), {})));
+      const rows = [keys.join(',')].concat(list.map((s) => keys.map((k) => {
+        let v = k in (s.fields || {}) ? s.fields[k] : s[k];
+        v = (v === null || v === undefined) ? '' : String(v);
+        return '"' + v.replace(/"/g, '""') + '"';
+      }).join(',')));
+      const blob = new Blob([rows.join('\n')], {type: 'text/csv'});
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'forms-' + formsFolder + '.csv'; a.click(); URL.revokeObjectURL(a.href);
+    } catch (e) { toast('Export failed', (e && e.message) || '', 'error'); }
+  };
+
   window.spFormAction = async function (action, key) {
     const bridge = window.SparkWebster;
     const siteId = window.spSiteId();
@@ -6080,10 +6133,10 @@ document.addEventListener('DOMContentLoaded', function () {
       const sections = arr(pg.sections).map((s) => {
         if (!s || typeof s !== 'object') return null;
         const type = txt(s.type).toLowerCase();
-        if (['hero', 'features', 'pricing', 'products', 'text', 'contact'].indexOf(type) === -1) return null;
+        if (['hero', 'features', 'pricing', 'products', 'text', 'contact', 'blog'].indexOf(type) === -1) return null;
         const out = { type };
         if (type === 'hero') { out.headline = txt(s.headline); out.subheadline = txt(s.subheadline); out.ctaText = txt(s.ctaText) || 'Get started'; }
-        else if (type === 'features' || type === 'pricing' || type === 'products') {
+        else if (type === 'features' || type === 'pricing' || type === 'products' || type === 'blog') {
           out.title = txt(s.title);
           out.items = arr(s.items).map((it) => ({ title: txt(it && it.title), name: txt(it && it.name), price: txt(it && it.price), desc: txt(it && it.desc) })).filter((it) => it.title || it.name || it.desc);
         } else { out.title = txt(s.title); out.paragraphs = arr(s.paragraphs).map(txt).filter(Boolean); out.email = txt(s.email); }
@@ -6152,7 +6205,7 @@ document.addEventListener('DOMContentLoaded', function () {
     arr(page.sections).forEach((s) => {
       n++;
       if (s.type === 'hero') {
-        const imgTag = s.image ? '<img src="' + esc(s.image) + '" alt="' + esc(s.headline || pd.brandName) + '" data-reveal style="max-width:100%;border-radius:16px;margin-top:24px"/>' : '';
+        const imgTag = s.image ? '<img src="' + esc(s.image) + '" alt="' + esc(s.headline || pd.brandName) + '" loading="lazy" data-reveal style="max-width:100%;border-radius:16px;margin-top:24px"/>' : '';
         parts.push('<header class="hero" id="top"><div class="eyebrow" data-reveal>✦ ' + esc(pd.brandName) + '</div>'
         + '<h1 data-reveal>' + esc(s.headline || pd.tagline || pd.brandName) + '</h1>'
         + '<p data-reveal>' + esc(s.subheadline || '') + '</p>'
@@ -6165,18 +6218,29 @@ document.addEventListener('DOMContentLoaded', function () {
         const cards = arr(s.items).map((it) => '<article class="card" data-reveal><div class="plan-name">' + esc(it.name) + '</div><div class="price">' + esc(it.price) + '</div><p>' + esc(it.desc) + '</p><a class="btn" href="' + esc(ctaHref) + '">Choose plan</a></article>').join('');
         parts.push('<section class="section" id="pricing-' + n + '"><div class="wrap"><div class="kicker" data-reveal>Plans</div><h2 class="section-title" data-reveal>' + esc(s.title || 'Plans') + '</h2><div class="cards">' + cards + '</div></div></section>');
       } else if (s.type === 'products') {
-        const cards = arr(s.items).map((it) => '<article class="card" data-reveal>' + (it.image ? '<img src="' + esc(it.image) + '" alt="' + esc(it.name) + '" style="width:100%;height:160px;object-fit:cover;border-radius:12px;margin-bottom:8px"/>' : '<div class="thumb"><span class="badge">' + esc(it.price) + '</span></div>') + '<h3>' + esc(it.name) + '</h3><p>' + esc(it.desc) + '</p></article>').join('');
+        const cards = arr(s.items).map((it) => '<article class="card" data-reveal>' + (it.image ? '<img src="' + esc(it.image) + '" alt="' + esc(it.name) + '" loading="lazy" style="width:100%;height:160px;object-fit:cover;border-radius:12px;margin-bottom:8px"/>' : '<div class="thumb"><span class="badge">' + esc(it.price) + '</span></div>') + '<h3>' + esc(it.name) + '</h3><p>' + esc(it.desc) + '</p><button class="btn btn-sm" onclick="window.spAddToCart(\'' + esc(it.name).replace(/'/g, "\\'") + '\',\'' + esc(it.price).replace(/'/g, "\\'") + '\')">Add to cart</button></article>').join('');
         parts.push('<section class="section" id="products-' + n + '"><div class="wrap"><div class="kicker" data-reveal>Collection</div><h2 class="section-title" data-reveal>' + esc(s.title || 'Collection') + '</h2><div class="cards">' + cards + '</div></div></section>');
       } else if (s.type === 'text') {
         const paras = arr(s.paragraphs).map((p) => '<p data-reveal style="max-width:720px;color:var(--muted);font-size:15px;margin:0 0 16px">' + esc(p) + '</p>').join('');
         parts.push('<section class="section" id="info-' + n + '"><div class="wrap"><div class="kicker" data-reveal>Details</div><h2 class="section-title" data-reveal>' + esc(s.title || '') + '</h2>' + paras + '</div></section>');
+      } else if (s.type === 'blog') {
+        const posts = arr(s.items).map((it) => '<article class="card" data-reveal><h3>' + esc(it.title || it.name) + '</h3><p>' + esc(it.desc) + '</p><div class="text-[10px] text-zinc-500">' + esc(it.price || '') + '</div></article>').join('');
+        parts.push('<section class="section" id="blog-' + n + '"><div class="wrap"><div class="kicker" data-reveal>Blog</div><h2 class="section-title" data-reveal>' + esc(s.title || 'Latest posts') + '</h2><div class="cards">' + posts + '</div></div></section>');
       } else if (s.type === 'contact') {
         const paras = arr(s.paragraphs).map((p) => '<p data-reveal style="max-width:720px;color:var(--muted);font-size:15px;margin:0 0 16px">' + esc(p) + '</p>').join('');
         const mail = s.email ? '<div class="actions" data-reveal style="justify-content:flex-start"><a class="btn" href="mailto:' + esc(s.email) + '">Email us</a></div>' : '';
         const siteIdLiteral = JSON.stringify(_siteId());
-        const form = '<form onsubmit="event.preventDefault();var w=window.SparkWebster;fetch((w&&w.cloudflare&&w.cloudflare.workerUrl?w.cloudflare.workerUrl:\'\')+\'/api/forms/submit\',{method:\'POST\',headers:{\'Content-Type\':\'application/json\'},body:JSON.stringify({siteId:' + siteIdLiteral + ',name:this.name.value,email:this.email.value,message:this.message.value})}).then(function(){alert(\'Sent!\');}).catch(function(){alert(\'Failed\');});" style="max-width:520px;display:grid;gap:12px;margin-top:16px">'
+        const ff = (typeof websiteState !== 'undefined' && websiteState && Array.isArray(websiteState.formFields)) ? websiteState.formFields : [];
+        const extraFields = ff.map((f) => {
+          const req = f.required ? ' required' : '';
+          if (f.type === 'textarea') return '<textarea name="' + esc(f.name) + '" placeholder="' + esc(f.label || f.name) + '"' + req + ' rows="3" style="padding:10px;border:1px solid #333;border-radius:8px;background:#111;color:#eee"></textarea>';
+          if (f.type === 'select') return '<select name="' + esc(f.name) + '"' + req + ' style="padding:10px;border:1px solid #333;border-radius:8px;background:#111;color:#eee"><option value="">' + esc(f.label || f.name) + '</option>' + (f.options || []).map((o) => '<option value="' + esc(o) + '">' + esc(o) + '</option>').join('') + '</select>';
+          return '<input name="' + esc(f.name) + '" type="' + esc(f.type || 'text') + '" placeholder="' + esc(f.label || f.name) + '"' + req + ' style="padding:10px;border:1px solid #333;border-radius:8px;background:#111;color:#eee">';
+        }).join('');
+        const form = '<form onsubmit="event.preventDefault();var w=window.SparkWebster;var d={siteId:' + siteIdLiteral + ',name:this.name.value,email:this.email.value,message:this.message.value};Array.from(this.elements).forEach(function(e){if(e.name&&e.name!==\'name\'&&e.name!==\'email\'&&e.name!==\'message\')d[e.name]=e.value;});fetch((w&&w.cloudflare&&w.cloudflare.workerUrl?w.cloudflare.workerUrl:\'\')+\'/api/forms/submit\',{method:\'POST\',headers:{\'Content-Type\':\'application/json\'},body:JSON.stringify(d)}).then(function(){alert(\'Sent!\');}).catch(function(){alert(\'Failed\');});" style="max-width:520px;display:grid;gap:12px;margin-top:16px">'
           + '<input name="name" placeholder="Your name" required style="padding:10px;border:1px solid #333;border-radius:8px;background:#111;color:#eee">'
           + '<input name="email" type="email" placeholder="Your email" required style="padding:10px;border:1px solid #333;border-radius:8px;background:#111;color:#eee">'
+          + extraFields
           + '<textarea name="message" placeholder="Message" required rows="4" style="padding:10px;border:1px solid #333;border-radius:8px;background:#111;color:#eee"></textarea>'
           + '<button type="submit" class="btn">Send message</button></form>';
         parts.push('<section class="section" id="contact-' + n + '"><div class="wrap"><div class="kicker" data-reveal>Contact</div><h2 class="section-title" data-reveal>' + esc(s.title || 'Get in touch') + '</h2>' + paras + mail + form + '</div></section>');
@@ -6201,6 +6265,7 @@ document.addEventListener('DOMContentLoaded', function () {
       .replace(/<link rel="canonical" href="\.\/">/i, '<link rel="canonical" href="' + esc(fileFor(page.path)) + '">')
       .replace(/<meta property="og:image" content="[^"]*"/i, '<meta property="og:image" content="' + esc(page.image || '') + '"');
     if (!/<title>/i.test(head)) head = '<title>' + esc(title) + '</title>' + head;
+    if (!/rel="manifest"/i.test(head)) head += '\n<link rel="manifest" href="manifest.json">';
     const styleTag = inline ? '<style>' + shell.css + '</style>' : '<link rel="stylesheet" href="assets/styles.css">';
     return '<!DOCTYPE html>\n' + shell.htmlOpen + '\n<head>' + head + '\n' + styleTag + '\n</head>\n<body>\n'
       + renderNav(pd, page) + '\n<main id="main">' + renderSections(pd, page) + '</main>\n' + renderFooter(pd)
@@ -6223,6 +6288,18 @@ document.addEventListener('DOMContentLoaded', function () {
     return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'site';
   }
 
+  function rssXml(pd) {
+    const items = [];
+    (pd.pages || []).forEach((p) => {
+      (p.sections || []).forEach((s) => {
+        if (s.type !== 'blog') return;
+        (s.items || []).forEach((it) => {
+          items.push('  <item><title>' + esc(it.title || it.name) + '</title><description>' + esc(it.desc || '') + '</description><link>' + esc(fileFor(p.path)) + '</link></item>');
+        });
+      });
+    });
+    return '<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>' + esc(pd.brandName) + '</title><description>' + esc(pd.tagline || pd.brandName) + '</description>' + items.join('\n') + '</channel></rss>\n';
+  }
   function sitemapXml(pd) {
     const urls = arr(pd.pages).map((p) => '  <url><loc>https://YOUR-DOMAIN/' + (p.path === '/' ? '' : fileFor(p.path)) + '</loc></url>').join('\n');
     return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls + '\n</urlset>\n';
@@ -6247,10 +6324,13 @@ document.addEventListener('DOMContentLoaded', function () {
     files.push({ name: 'assets/styles.css', content: shell.css });
     files.push({ name: 'assets/plan.json', content: JSON.stringify(pd, null, 2) });
     files.push({ name: 'sitemap.xml', content: sitemapXml(pd) });
+    files.push({ name: 'rss.xml', content: rssXml(pd) });
     files.push({ name: 'robots.txt', content: 'User-agent: *\nAllow: /\n\nSitemap: sitemap.xml\n' });
     files.push({ name: 'render.yaml', content: renderYaml(pd) });
     files.push({ name: 'netlify.toml', content: '[build]\n  publish = "."\n  command = ""\n' });
     files.push({ name: '_headers', content: '/*\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n' });
+    files.push({ name: 'manifest.json', content: JSON.stringify({name: pd.brandName, short_name: pd.brandName.slice(0,12), start_url: '.', display: 'standalone', background_color: '#0f1115', theme_color: '#0f1115', icons: []}, null, 2) });
+    files.push({ name: 'sw.js', content: "self.addEventListener('install',function(e){e.waitUntil(caches.open('sw-v1').then(function(c){return c.addAll(['/']);}));});self.addEventListener('fetch',function(e){e.respondWith(caches.match(e.request).then(function(r){return r||fetch(e.request);}));});" });
     files.push({ name: 'DEPLOY.md', content: deployDoc(pd) });
     return files;
   }
@@ -6336,6 +6416,11 @@ document.addEventListener('DOMContentLoaded', function () {
       if (!/<title>[^<]+<\/title>/i.test(h)) issues.push({ level: 'error', file: f.name, message: 'Missing page title.' });
       if (!/<meta name="description" content="[^"]+"/i.test(h)) issues.push({ level: 'warn', file: f.name, message: 'Missing meta description.' });
       if (!/<h1[\s>]/i.test(h)) issues.push({ level: 'error', file: f.name, message: 'Missing main heading (h1).' });
+      if (!/<main[\s>]/i.test(h)) issues.push({ level: 'warn', file: f.name, message: 'Missing <main> landmark.' });
+      if (!/skip-link/i.test(h)) issues.push({ level: 'warn', file: f.name, message: 'Missing skip link for keyboard users.' });
+      // Heading order check.
+      const hs = Array.from(h.matchAll(/<h([1-6])\b/gi)).map((m) => parseInt(m[1], 10));
+      for (let i = 1; i < hs.length; i++) { if (hs[i] > hs[i-1] + 1) { issues.push({ level: 'warn', file: f.name, message: 'Heading level skips from h' + hs[i-1] + ' to h' + hs[i] + '.' }); break; } }
       if (/<img\b(?![^>]*\balt=)[^>]*>/i.test(h)) issues.push({ level: 'warn', file: f.name, message: 'Image without alt text.' });
       Array.from(h.matchAll(/href="([^"]+)"/g)).map((m) => m[1]).forEach((u) => {
         if (!u || u.charAt(0) === '#' || /^(mailto:|tel:|data:)/i.test(u) || /^https?:\/\//i.test(u)) return;
@@ -6399,12 +6484,28 @@ document.addEventListener('DOMContentLoaded', function () {
     const body = (count
       ? '<p class="text-zinc-400">This build has <b>' + count + ' page(s)</b>, a shared stylesheet, sitemap, robots file and deploy files. Download the ZIP, unzip it, then connect a host below.</p>'
         + '<button class="sp-btn" onclick="window.spDownloadSiteZip()">Download full site (ZIP)</button>'
+        + '<button class="sp-btn sp-btn-ghost" onclick="window.spExportToGitHubPrompt()">Export to GitHub</button>'
+        + '<button class="sp-btn sp-btn-ghost" onclick="window.spOpenCart()">Cart</button>'
       : '<p class="text-zinc-400">Build the whole site with AI first. Then this panel gives you deploy files for each connector.</p>')
       + card('Render', 'Push the unzipped folder to a Git repo, then choose New, Static Site. Render reads render.yaml. Publish directory is the root (.). Build command is empty.', 'https://dashboard.render.com/select-repo?type=static')
       + card('Cloudflare Pages', 'Open Workers and Pages, then Create, then Pages, then Upload assets. Upload the unzipped files. _headers adds the security headers.', 'https://dash.cloudflare.com/?to=/:account/pages')
       + card('Netlify', 'Open the Netlify Drop page and drop the unzipped folder. netlify.toml sets the publish directory.', 'https://app.netlify.com/drop')
       + '<div class="p-3 rounded-xl bg-zinc-950/70 border border-zinc-800"><p class="text-[11px] text-zinc-400">The connectors need your own host account. This app prepares the files and opens the host page. It does not push to Render or Netlify without a host key. The Publish button still sends the site to your domain through your Cloudflare Worker.</p></div>';
     showModal('Deploy connectors', body);
+  };
+
+  window.spExportToGitHubPrompt = async function () {
+    const bridge = window.SparkWebster;
+    const pd = getPlan();
+    if (!pd) { toast('No build', 'Build the site with AI first.', 'error'); return; }
+    const token = prompt('GitHub personal access token (repo scope):');
+    if (!token) return;
+    const repo = prompt('Repository (owner/name):');
+    if (!repo) return;
+    try {
+      const res = await bridge.callCloudflare('/api/export/github', { method: 'POST', body: JSON.stringify({ token, repo, files: siteFiles() }) });
+      toast('Exported to GitHub', (res && res.url) || repo, 'success');
+    } catch (e) { toast('Export failed', (e && e.message) || '', 'error'); }
   };
 
   /* ---------- Page tabs in the preview ---------- */
@@ -6677,7 +6778,8 @@ document.addEventListener('DOMContentLoaded', function () {
     const rows = list.length ? list.map((v, i) =>
       '<div class="p-2 rounded-lg bg-zinc-950/70 border border-zinc-800 flex items-center justify-between gap-2">'
       + '<div><div class="text-zinc-200">' + esc(v.label || ('Build ' + (i + 1))) + '</div><div class="text-[10px] text-zinc-500">' + esc(v.time) + ' · ' + (v.pages || 0) + ' pages</div></div>'
-      + '<button class="sp-btn sp-btn-sm" onclick="window.spRestoreBuildVersion(' + i + ')">Restore</button></div>').join('')
+      + '<button class="sp-btn sp-btn-sm" onclick="window.spRestoreBuildVersion(' + i + ')">Restore</button>'
+      + '<button class="sp-btn sp-btn-ghost sp-btn-sm" onclick="window.spDiffBuildVersion(' + i + ')">Diff</button></div>').join('')
       : '<p class="text-zinc-400">No saved build versions yet.</p>';
     const body = (pd ? '<button class="sp-btn mb-3" onclick="window.spSaveBuildVersion()">Save current build as a version</button>' : '') + rows;
     showModal('Build versions', body);
@@ -6698,12 +6800,51 @@ document.addEventListener('DOMContentLoaded', function () {
     try {
       const pd = JSON.parse(v.plan);
       const s = st();
-      // Restore only the site plan; keep the rest of the workspace state.
       if (s) s.sitePlan = pd;
       if (typeof compileWebsitePreviewCanvas === 'function') compileWebsitePreviewCanvas();
       toast('Version restored', v.label, 'success');
       window.spCloseSiteModal();
     } catch (e) { toast('Restore failed', (e && e.message) || '', 'error'); }
+  };
+  window.spDiffBuildVersion = function (i) {
+    const list = loadVersions();
+    const v = list[i]; if (!v) return;
+    let oldPd; try { oldPd = JSON.parse(v.plan); } catch (e) { toast('Bad version', (e && e.message) || '', 'error'); return; }
+    const cur = getPlan();
+    const oldPaths = (oldPd.pages || []).map((p) => p.path);
+    const curPaths = (cur && cur.pages || []).map((p) => p.path);
+    const added = curPaths.filter((p) => !oldPaths.includes(p));
+    const removed = oldPaths.filter((p) => !curPaths.includes(p));
+    const changed = curPaths.filter((p) => oldPaths.includes(p)).filter((p) => {
+      const a = (oldPd.pages || []).find((x) => x.path === p);
+      const b = (cur.pages || []).find((x) => x.path === p);
+      return JSON.stringify(a) !== JSON.stringify(b);
+    });
+    const body = '<div class="space-y-2 text-xs">'
+      + '<div><b>Added:</b> ' + (added.length ? added.join(', ') : 'none') + '</div>'
+      + '<div><b>Removed:</b> ' + (removed.length ? removed.join(', ') : 'none') + '</div>'
+      + '<div><b>Changed:</b> ' + (changed.length ? changed.join(', ') : 'none') + '</div>'
+      + '<div class="mt-3"><button class="sp-btn" onclick="window.spRestoreBuildVersion(' + i + ')">Restore whole version</button> '
+      + '<button class="sp-btn sp-btn-ghost" onclick="window.spPartialRestoreVersion(' + i + ')">Restore one page</button></div></div>';
+    showModal('Version diff', body);
+  };
+  window.spPartialRestoreVersion = function (i) {
+    const list = loadVersions();
+    const v = list[i]; if (!v) return;
+    let oldPd; try { oldPd = JSON.parse(v.plan); } catch (e) { return; }
+    const oldPaths = (oldPd.pages || []).map((p) => p.path);
+    const pick = prompt('Restore which page?\n' + oldPaths.map((p, idx) => (idx + 1) + '. ' + p).join('\n') + '\nEnter number:');
+    const idx = parseInt(pick, 10) - 1;
+    if (isNaN(idx) || idx < 0 || idx >= oldPaths.length) return;
+    const page = oldPd.pages[idx];
+    const cur = getPlan();
+    if (!cur) return;
+    const existing = cur.pages.findIndex((p) => p.path === page.path);
+    if (existing >= 0) cur.pages[existing] = JSON.parse(JSON.stringify(page));
+    else cur.pages.push(JSON.parse(JSON.stringify(page)));
+    if (typeof compileWebsitePreviewCanvas === 'function') compileWebsitePreviewCanvas();
+    toast('Page restored', page.path, 'success');
+    window.spCloseSiteModal();
   };
   // Auto-save a version before each AI build.
   (function hookSnapshot() {
@@ -6915,6 +7056,7 @@ document.addEventListener('DOMContentLoaded', function () {
           + '<button class="sp-btn sp-btn-ghost !h-8" onclick="window.spApproveReview()">Approve review</button>'
           + '<button class="sp-btn sp-btn-ghost !h-8" onclick="window.spGenerateSiteImages()">Generate hero image</button>'
         + '<button class="sp-btn sp-btn-ghost !h-8" onclick="window.spOpenCommentsModal()">Team comments</button>'
+        + '<button class="sp-btn sp-btn-ghost !h-8" onclick="window.spShowPresence()">Presence</button>'
         + '<button class="sp-btn sp-btn-ghost !h-8" onclick="window.spOpenScheduleModal()">Schedule publish</button>'
         + '<button class="sp-btn sp-btn-ghost !h-8" onclick="window.spSaveOfflineBuild()">Save for offline</button>'
         + '<button class="sp-btn sp-btn-ghost !h-8" onclick="window.spOpenOfflineBuild()">Open offline build</button>'
@@ -7115,6 +7257,19 @@ document.addEventListener('DOMContentLoaded', function () {
     catch (e) { toast('Delete failed', (e && e.message) || '', 'error'); }
   };
 
+  window.spShowPresence = async function () {
+    const bridge = window.SparkWebster;
+    const siteId = _siteId();
+    try {
+      await bridge.callCloudflare('/api/presence?siteId=' + encodeURIComponent(siteId), { method: 'POST' }).catch(() => {});
+      const res = await bridge.callCloudflare('/api/presence?siteId=' + encodeURIComponent(siteId));
+      const users = (res && res.users) ? res.users : [];
+      const body = '<p class="text-zinc-400 mb-2">People viewing this site (last 90s):</p>'
+        + (users.length ? users.map((u) => '<div class="p-2 rounded bg-zinc-950 border border-zinc-800 text-xs">' + esc(u.email) + '</div>').join('') : '<p class="text-zinc-500">Just you.</p>');
+      showModal('Presence', body);
+    } catch (e) { toast('Presence failed', (e && e.message) || '', 'error'); }
+  };
+
   // ---------- Schedule publish ----------
   window.spOpenScheduleModal = function () {
     const body = '<p class="text-zinc-400 mb-2">Pick a date and time. The Worker will publish this build then.</p>'
@@ -7138,6 +7293,37 @@ document.addEventListener('DOMContentLoaded', function () {
       toast('Scheduled', 'This build will publish at ' + new Date(publishAt).toLocaleString() + '.', 'success');
       window.spCloseSiteModal();
     } catch (e) { toast('Schedule failed', (e && e.message) || '', 'error'); }
+  };
+
+  window.spAddToCart = function (name, price) {
+    const key = 'spark_cart_' + _siteId();
+    const cart = JSON.parse(localStorage.getItem(key) || '[]');
+    cart.push({ name, price, ts: Date.now() });
+    localStorage.setItem(key, JSON.stringify(cart));
+    toast('Added to cart', name, 'success');
+  };
+  window.spOpenCart = function () {
+    const key = 'spark_cart_' + _siteId();
+    const cart = JSON.parse(localStorage.getItem(key) || '[]');
+    if (!cart.length) { toast('Cart empty', 'Add products first.', 'info'); return; }
+    const rows = cart.map((c, i) => '<div class="p-2 rounded bg-zinc-950 border border-zinc-800 flex justify-between text-xs"><span>' + esc(c.name) + '</span><span>' + esc(c.price) + '</span></div>').join('');
+    const body = rows + '<div class="mt-3"><button class="sp-btn" onclick="window.spCheckoutCart()">Checkout</button> <button class="sp-btn sp-btn-ghost" onclick="localStorage.removeItem(\'spark_cart_' + _siteId() + '\');window.spCloseSiteModal();">Clear</button></div>';
+    showModal('Cart', body);
+  };
+  window.spCheckoutCart = async function () {
+    const bridge = window.SparkWebster;
+    const key = 'spark_cart_' + _siteId();
+    const cart = JSON.parse(localStorage.getItem(key) || '[]');
+    if (!cart.length) return;
+    const email = prompt('Your email for the order:');
+    if (!email) return;
+    const items = cart.map((c) => c.name + ' (' + c.price + ')').join(', ');
+    try {
+      await bridge.callCloudflare('/api/forms/submit', { method: 'POST', body: JSON.stringify({ siteId: _siteId(), name: 'Cart order', email, message: 'Order: ' + items }) });
+      localStorage.removeItem(key);
+      toast('Order placed', 'We will contact you.', 'success');
+      window.spCloseSiteModal();
+    } catch (e) { toast('Checkout failed', (e && e.message) || '', 'error'); }
   };
 
   // ---------- Save and view build for offline use ----------
