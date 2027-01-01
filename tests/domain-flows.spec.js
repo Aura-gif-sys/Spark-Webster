@@ -14,6 +14,7 @@ test.describe('Domain and AI provider flows', () => {
         dns: { exists: true, type: 'CNAME', target: 'spark-webster.sparkx.workers.dev', proxied: true }
       });
       document.getElementById('user-domain-display').textContent = 'shop.example';
+      document.getElementById('app-workspace').classList.remove('hidden');
       document.getElementById('domain-view').classList.remove('hidden');
       await window.spDomainStatus('shop.example', true);
     });
