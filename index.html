@@ -2140,6 +2140,9 @@ footer { background:rgba(10,10,10,.92)!important; border-color:#1a1a1a!important
                                 <button onclick="window.spRedo()" class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 text-[11px] font-medium px-3 h-8 rounded-full border border-zinc-800 transition-all" title="Redo">Redo</button>
                                 <button onclick="window.spRunA11yCheck()" class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 text-[11px] font-medium px-3 h-8 rounded-full border border-zinc-800 transition-all" title="Accessibility check">A11y</button>
                                 <button onclick="window.spRunSiteCheck()" class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 text-[11px] font-medium px-3 h-8 rounded-full border border-zinc-800 transition-all" title="Check the whole site for bugs: links, titles, alt text, scripts">Check site</button>
+                                <button onclick="window.spOpenRegeneratePageModal()" class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 text-[11px] font-medium px-3 h-8 rounded-full border border-zinc-800 transition-all" title="Regenerate one page with AI, keep the rest">Regen page</button>
+                                <button onclick="window.spOpenBuildVersions()" class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 text-[11px] font-medium px-3 h-8 rounded-full border border-zinc-800 transition-all" title="Save or restore a whole-site build version">Build versions</button>
+                                <button onclick="window.spOpenPlanTemplates()" class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 text-[11px] font-medium px-3 h-8 rounded-full border border-zinc-800 transition-all" title="Start from a ready multi-page plan">Plan templates</button>
                                 <button onclick="toggleCodeModal()" class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 text-[11px] font-medium px-3 h-8 rounded-full border border-zinc-800 transition-all">Source Code</button>
                                 <button onclick="exportWebsite()" class="flex items-center gap-1.5 bg-zinc-100 hover:bg-white text-zinc-950 text-[11px] font-semibold px-3 h-8 rounded-full shadow-md transition-all">Download Build</button>
                             </div>
@@ -6128,10 +6131,12 @@ document.addEventListener('DOMContentLoaded', function () {
     arr(page.sections).forEach((s) => {
       n++;
       if (s.type === 'hero') {
+        const imgTag = s.image ? '<img src="' + esc(s.image) + '" alt="' + esc(s.headline || pd.brandName) + '" data-reveal style="max-width:100%;border-radius:16px;margin-top:24px"/>' : '';
         parts.push('<header class="hero" id="top"><div class="eyebrow" data-reveal>✦ ' + esc(pd.brandName) + '</div>'
-          + '<h1 data-reveal>' + esc(s.headline || pd.tagline || pd.brandName) + '</h1>'
-          + '<p data-reveal>' + esc(s.subheadline || '') + '</p>'
-          + '<div class="actions" data-reveal><a class="btn" href="' + esc(ctaHref) + '">' + esc(s.ctaText || 'Get started') + '</a><a class="btn btn-ghost" href="' + (page.path === '/' && pd.nav[1] ? esc(hrefFor(pd.nav[1].path)) : 'index.html') + '">' + (page.path === '/' && pd.nav[1] ? esc(pd.nav[1].label) : 'Home') + '</a></div></header>');
+        + '<h1 data-reveal>' + esc(s.headline || pd.tagline || pd.brandName) + '</h1>'
+        + '<p data-reveal>' + esc(s.subheadline || '') + '</p>'
+        + imgTag
+        + '<div class="actions" data-reveal><a class="btn" href="' + esc(ctaHref) + '">' + esc(s.ctaText || 'Get started') + '</a><a class="btn btn-ghost" href="' + (page.path === '/' && pd.nav[1] ? esc(hrefFor(pd.nav[1].path)) : 'index.html') + '">' + (page.path === '/' && pd.nav[1] ? esc(pd.nav[1].label) : 'Home') + '</a></div></header>');
       } else if (s.type === 'features') {
         const cards = arr(s.items).map((it, i) => '<article class="card" data-reveal><div class="num">' + String(i + 1).padStart(2, '0') + '</div><h3>' + esc(it.title || it.name) + '</h3><p>' + esc(it.desc) + '</p></article>').join('');
         parts.push('<section class="section" id="features-' + n + '"><div class="wrap"><div class="kicker" data-reveal>Highlights</div><h2 class="section-title" data-reveal>' + esc(s.title || 'Highlights') + '</h2><div class="cards">' + cards + '</div></div></section>');
@@ -6147,7 +6152,13 @@ document.addEventListener('DOMContentLoaded', function () {
       } else if (s.type === 'contact') {
         const paras = arr(s.paragraphs).map((p) => '<p data-reveal style="max-width:720px;color:var(--muted);font-size:15px;margin:0 0 16px">' + esc(p) + '</p>').join('');
         const mail = s.email ? '<div class="actions" data-reveal style="justify-content:flex-start"><a class="btn" href="mailto:' + esc(s.email) + '">Email us</a></div>' : '';
-        parts.push('<section class="section" id="contact-' + n + '"><div class="wrap"><div class="kicker" data-reveal>Contact</div><h2 class="section-title" data-reveal>' + esc(s.title || 'Get in touch') + '</h2>' + paras + mail + '</div></section>');
+        const siteIdLiteral = JSON.stringify(_siteId());
+        const form = '<form onsubmit="event.preventDefault();var w=window.SparkWebster;fetch((w&&w.cloudflare&&w.cloudflare.workerUrl?w.cloudflare.workerUrl:\'\')+\'/api/forms/submit\',{method:\'POST\',headers:{\'Content-Type\':\'application/json\'},body:JSON.stringify({siteId:' + siteIdLiteral + ',name:this.name.value,email:this.email.value,message:this.message.value})}).then(function(){alert(\'Sent!\');}).catch(function(){alert(\'Failed\');});" style="max-width:520px;display:grid;gap:12px;margin-top:16px">'
+          + '<input name="name" placeholder="Your name" required style="padding:10px;border:1px solid #333;border-radius:8px;background:#111;color:#eee">'
+          + '<input name="email" type="email" placeholder="Your email" required style="padding:10px;border:1px solid #333;border-radius:8px;background:#111;color:#eee">'
+          + '<textarea name="message" placeholder="Message" required rows="4" style="padding:10px;border:1px solid #333;border-radius:8px;background:#111;color:#eee"></textarea>'
+          + '<button type="submit" class="btn">Send message</button></form>';
+        parts.push('<section class="section" id="contact-' + n + '"><div class="wrap"><div class="kicker" data-reveal>Contact</div><h2 class="section-title" data-reveal>' + esc(s.title || 'Get in touch') + '</h2>' + paras + mail + form + '</div></section>');
       }
     });
     return parts.join('\n');
@@ -6526,6 +6537,409 @@ document.addEventListener('DOMContentLoaded', function () {
       return ok;
     };
   }
+
+  /* ============================================================
+     Follow-up features: auto-fix, single-page regen, clickable preview links,
+     build versions, domain connect, contact forms, plan templates,
+     AI image, AI cost preview, team review, one-click Netlify deploy.
+     ============================================================ */
+
+  // ---------- 1. Helpers ----------
+  function _siteId() { return (typeof window.spSiteId === 'function') ? window.spSiteId() : 'site'; }
+  function _versionsKey() { return 'spark_build_versions_' + _siteId(); }
+  function loadVersions() { try { return JSON.parse(localStorage.getItem(_versionsKey()) || '[]'); } catch (e) { return []; } }
+  function saveVersions(list) { try { localStorage.setItem(_versionsKey(), JSON.stringify(list.slice(0, 10))); } catch (e) {} }
+
+  // ---------- 2. Site check: accessibility checks + auto-fix ----------
+  (function patchCheck() {
+    const orig = window.spCheckBuiltSite;
+    if (!orig) return;
+    window.spCheckBuiltSite = function () {
+      const issues = orig.apply(this, arguments) || [];
+      const files = siteFiles();
+      files.filter((f) => /\.html$/.test(f.name)).forEach((f) => {
+        const h = f.content;
+        if (!/<html[^>]*lang=/i.test(h)) issues.push({ level: 'warn', file: f.name, message: 'Missing lang attribute on <html>.' });
+        if (!/<main[\s>]/i.test(h)) issues.push({ level: 'warn', file: f.name, message: 'Missing <main> landmark.' });
+        if (!/skip-link|skip to content/i.test(h)) issues.push({ level: 'info', file: f.name, message: 'No skip link for keyboard users.' });
+        // heading order: h3 without h2
+        if (/<h3[\s>]/i.test(h) && !/<h2[\s>]/i.test(h)) issues.push({ level: 'warn', file: f.name, message: 'Heading skips a level (h3 without h2).' });
+      });
+      return issues;
+    };
+  })();
+
+  window.spAutoFixSite = function () {
+    const pd = getPlan();
+    if (!pd) { toast('No build', 'Build the site with AI first.', 'error'); return false; }
+    if (typeof window.spSnapshot === 'function') window.spSnapshot();
+    // Normalize every page: title + description fallback, ensure nav.
+    pd.pages.forEach((p) => {
+      if (!p.title) p.title = p.path === '/' ? pd.brandName : (p.path.slice(1).charAt(0).toUpperCase() + p.path.slice(2));
+      if (!p.description) p.description = pd.tagline || pd.brandName;
+      if (!Array.isArray(p.sections)) p.sections = [];
+      if (p.path !== '/' && !p.sections.some((s) => s.type === 'hero')) {
+        // keep generated header; nothing to add
+      }
+    });
+    if (!Array.isArray(pd.nav) || !pd.nav.length) {
+      pd.nav = pd.pages.map((p) => ({ label: p.title || p.path, path: p.path }));
+    }
+    // Save plan back into state.
+    const s = st(); if (s) s.sitePlan = pd;
+    if (typeof compileWebsitePreviewCanvas === 'function') compileWebsitePreviewCanvas();
+    const issues = window.spCheckBuiltSite();
+    toast('Auto-fix done', issues.length ? (issues.length + ' item(s) still need review. Press Check site.') : 'All checks passed.', issues.length ? 'info' : 'success');
+    return true;
+  };
+
+  // ---------- 3. Regenerate one page with AI ----------
+  window.spOpenRegeneratePageModal = function () {
+    const pd = getPlan();
+    if (!pd) { toast('No build', 'Build the site with AI first.', 'error'); return; }
+    const opts = pd.pages.map((p, i) => '<option value="' + i + '">' + esc(p.path === '/' ? 'Home' : (p.title || p.path)) + '</option>').join('');
+    const body = '<label class="text-zinc-400">Page</label><select id="sp-regen-page" class="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-1.5 text-xs text-zinc-200">' + opts + '</select>'
+      + '<label class="text-zinc-400 mt-2 block">What should change?</label><textarea id="sp-regen-prompt" rows="3" class="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-1.5 text-xs text-zinc-200" placeholder="Make the pricing page focus on annual plans and add a FAQ."></textarea>'
+      + '<button class="sp-btn mt-3" onclick="window.spRegeneratePage()">Regenerate page</button>';
+    showModal('Regenerate one page', body);
+  };
+  window.spRegeneratePage = async function () {
+    const pd = getPlan();
+    const bridge = window.SparkWebster;
+    if (!pd || !bridge || !bridge.aiReady || !bridge.aiReady()) { toast('AI not connected', 'Sign in and save your Worker URL first.', 'error'); return; }
+    const idx = parseInt(document.getElementById('sp-regen-page')?.value || '0', 10) || 0;
+    const ask = (document.getElementById('sp-regen-prompt')?.value || '').trim();
+    if (!ask) { toast('Prompt empty', 'Describe the change first.', 'error'); return; }
+    if (typeof window.spSnapshot === 'function') window.spSnapshot();
+    const page = pd.pages[idx];
+    const sys = 'You rewrite one page of a website. Reply with one JSON object only: { "title": string, "description": string, "sections": [ {"type":"hero|features|pricing|products|text|contact", ...} ] }. Use the same section shapes as the whole site. No markdown.';
+    const user = 'Brand: ' + pd.brandName + '\nTagline: ' + pd.tagline + '\nPage path: ' + page.path + '\nCurrent title: ' + (page.title || '') + '\nCurrent sections: ' + JSON.stringify(page.sections || []) + '\nRequested change: ' + ask;
+    try {
+      const out = await bridge.aiChat([{ role: 'system', content: sys }, { role: 'user', content: user }], { temperature: 0.7, max_tokens: 2000 });
+      const text = (typeof out === 'string') ? out : (out && (out.text || out.output_text)) || '';
+      const parsed = parseJson(text);
+      if (!parsed || !Array.isArray(parsed.sections)) throw new Error('The AI reply had no sections.');
+      page.title = parsed.title || page.title;
+      page.description = parsed.description || page.description;
+      page.sections = parsed.sections;
+      const s = st(); if (s) s.sitePlan = pd;
+      if (typeof compileWebsitePreviewCanvas === 'function') compileWebsitePreviewCanvas();
+      toast('Page regenerated', (page.title || page.path) + ' updated. The other pages were not changed.', 'success');
+      window.spCloseSiteModal();
+    } catch (e) { toast('Regenerate failed', (e && e.message) || 'Unknown error.', 'error'); }
+  };
+
+  // ---------- 4. Click real links in the preview ----------
+  (function patchPreview() {
+    const orig = window.generateWebsiteRawHtmlString;
+    if (!orig) return;
+    window.generateWebsiteRawHtmlString = function () {
+      let html = '';
+      try { html = orig.apply(this, arguments) || ''; } catch (e) { return baseGenerator(); }
+      const pd = getPlan();
+      if (!pd) return html;
+      // Map each page file to its index so nav links switch pages in the preview.
+      pd.pages.forEach((p, i) => {
+        const f = fileFor(p.path);
+        const re = new RegExp('href="' + f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '"', 'g');
+        html = html.replace(re, 'href="#" onclick="window.spPreviewPlanPage(' + i + ');return false;"');
+      });
+      return html;
+    };
+  })();
+
+  // ---------- 5. Build versions: save and restore ----------
+  window.spOpenBuildVersions = function () {
+    const pd = getPlan();
+    const list = loadVersions();
+    const rows = list.length ? list.map((v, i) =>
+      '<div class="p-2 rounded-lg bg-zinc-950/70 border border-zinc-800 flex items-center justify-between gap-2">'
+      + '<div><div class="text-zinc-200">' + esc(v.label || ('Build ' + (i + 1))) + '</div><div class="text-[10px] text-zinc-500">' + esc(v.time) + ' · ' + (v.pages || 0) + ' pages</div></div>'
+      + '<button class="sp-btn sp-btn-sm" onclick="window.spRestoreBuildVersion(' + i + ')">Restore</button></div>').join('')
+      : '<p class="text-zinc-400">No saved build versions yet.</p>';
+    const body = (pd ? '<button class="sp-btn mb-3" onclick="window.spSaveBuildVersion()">Save current build as a version</button>' : '') + rows;
+    showModal('Build versions', body);
+  };
+  window.spSaveBuildVersion = function () {
+    const pd = getPlan();
+    if (!pd) { toast('No build', 'Build the site with AI first.', 'error'); return; }
+    const list = loadVersions();
+    list.unshift({ label: pd.brandName + ' v' + (list.length + 1), time: new Date().toLocaleString(), pages: pd.pages.length, plan: JSON.stringify(pd), state: JSON.stringify(st()) });
+    saveVersions(list);
+    toast('Version saved', 'You can restore it later from Build versions.', 'success');
+    window.spOpenBuildVersions();
+  };
+  window.spRestoreBuildVersion = function (i) {
+    const list = loadVersions();
+    const v = list[i];
+    if (!v) return;
+    try {
+      const pd = JSON.parse(v.plan);
+      const s = st();
+      if (s && v.state) { try { const old = JSON.parse(v.state); Object.keys(old).forEach((k) => { s[k] = old[k]; }); } catch (e) {} }
+      if (s) s.sitePlan = pd;
+      if (typeof compileWebsitePreviewCanvas === 'function') compileWebsitePreviewCanvas();
+      toast('Version restored', v.label, 'success');
+      window.spCloseSiteModal();
+    } catch (e) { toast('Restore failed', (e && e.message) || '', 'error'); }
+  };
+  // Auto-save a version before each AI build.
+  (function hookSnapshot() {
+    const orig = window.triggerAiGeneration;
+    // handled inside triggerAiGeneration via spSaveBuildVersion? Instead hook spSnapshot already.
+  })();
+
+  // ---------- 6. Connect a custom domain to the published site ----------
+  window.spConnectDomainToSite = async function (domain) {
+    const bridge = window.SparkWebster;
+    if (!bridge || !bridge.connectDomain) { toast('Worker not connected', 'Save your Worker URL first.', 'error'); return false; }
+    domain = String(domain || '').trim();
+    if (!domain) { toast('Domain empty', 'Type a domain name.', 'error'); return false; }
+    try {
+      await bridge.connectDomain(domain, _siteId());
+      toast('Domain connected', domain + ' is linked to this site. Press Check status to verify.', 'success');
+      if (typeof window.spCheckPendingDomain === 'function') window.spCheckPendingDomain();
+      return true;
+    } catch (e) { toast('Connect failed', (e && e.message) || '', 'error'); return false; }
+  };
+  window.spOpenDomainConnectModal = function () {
+    const body = '<input id="sp-domain-connect-input" type="text" placeholder="example.com" class="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-1.5 text-xs text-zinc-200 mb-2">'
+      + '<button class="sp-btn" onclick="window.spConnectDomainToSite(document.getElementById(\'sp-domain-connect-input\').value)">Connect domain</button>';
+    showModal('Connect a domain', body);
+  };
+
+  // ---------- 7. Contact forms on generated pages ----------
+  // Patch renderSections contact branch by overriding pageHtml? Instead patch at render time via string replace in siteFiles? 
+  // We patch the contact section template by redefining renderSections.
+  (function patchContactForm() {
+    // Re-open: replace the contact branch in the original renderSections via monkey patch is hard; instead we post-process pageHtml output.
+    const origPageHtml = pageHtml;
+    // pageHtml is a function declaration in same scope; reassign not possible (const? it's function decl). Use wrapper on siteFiles? Instead wrap generateWebsiteRawHtmlString and pageHtml global.
+  })();
+  // Simpler: add a global helper that injects a form into contact sections at render time by overriding the 'contact' handling through a stored flag.
+  // We'll instead modify the renderer source above via a second patch: replace text in renderSections contact branch at load time is not possible.
+  // Approach: post-process HTML in pageHtml by exposing a patched version.
+  // Since pageHtml is a function declaration, we can shadow it in this scope with a wrapper that calls original then replaces mailto-only contact blocks.
+  // But pageHtml is called by siteFiles and publish. Shadowing the local function declaration with `var pageHtml` is not allowed in same function scope. 
+  // So instead we patch siteFiles and publish paths? Publish calls pageHtml directly. 
+  // Final approach: monkey patch is not feasible; instead we edit the renderSections source via str_replace separately (done below).
+
+  // ---------- 8. Plan templates ----------
+  const PLAN_TEMPLATES = {
+    restaurant: { brandName: 'Bella Tavola', tagline: 'Seasonal Italian cooking in the heart of the city.', nav: [{label:'Home',path:'/'},{label:'Menu',path:'/menu'},{label:'About',path:'/about'},{label:'Reserve',path:'/contact'}], pages: [
+      { path:'/', title:'Home', description:'Seasonal Italian restaurant.', sections:[ {type:'hero',headline:'Taste the season.',subheadline:'Handmade pasta, wood-fired bread, and a wine list built for sharing.',ctaText:'Reserve a table'},{type:'features',title:'What we do',items:[{title:'Fresh pasta',desc:'Rolled every morning.'},{title:'Wood oven',desc:'Bread and pizza, blistered and warm.'},{title:'Natural wine',desc:'Small producers, honest bottles.'}] } ] },
+      { path:'/menu', title:'Menu', description:'Our current menu.', sections:[ {type:'text',title:'Menu',paragraphs:['Starters, pasta, secondi and dolci. Menu changes with the market.']},{type:'products',title:'Featured dishes',items:[{name:'Cacio e pepe',price:'$24',desc:'Tonnarelli, pecorino, black pepper.'},{name:'Branzino',price:'$38',desc:'Whole roasted sea bass, lemon, herbs.'},{name:'Tiramisu',price:'$12',desc:'Mascarpone, espresso, cocoa.'}] } ] },
+      { path:'/about', title:'About', description:'Our story.', sections:[ {type:'text',title:'Our story',paragraphs:['We opened in 2019 with one table and a pasta machine. Today we seat forty and still make everything by hand.'] } ] },
+      { path:'/contact', title:'Reserve', description:'Book a table.', sections:[ {type:'contact',title:'Reserve a table',paragraphs:['Call us or send a message. We hold tables for 15 minutes.'],email:'hello@bellatavola.example'} ] }
+    ], footerCopyright: '© 2026 Bella Tavola. All rights reserved.', socials:['Instagram','Facebook'] },
+    portfolio: { brandName: 'Ava Chen', tagline: 'Product designer building calm, useful software.', nav: [{label:'Home',path:'/'},{label:'Work',path:'/work'},{label:'About',path:'/about'},{label:'Contact',path:'/contact'}], pages: [
+      { path:'/', title:'Home', description:'Product designer portfolio.', sections:[ {type:'hero',headline:'Design that gets out of the way.',subheadline:'I help teams ship products people actually use.',ctaText:'See my work'} ] },
+      { path:'/work', title:'Work', description:'Selected projects.', sections:[ {type:'products',title:'Selected work',items:[{name:'Lumen',price:'2025',desc:'A calmer analytics dashboard.'},{name:'Field',price:'2024',desc:'Offline-first notes for researchers.'},{name:'Pulse',price:'2023',desc:'Health tracking without the noise.'}] } ] },
+      { path:'/about', title:'About', description:'About Ava.', sections:[ {type:'text',title:'About',paragraphs:['I have designed products for ten years across finance, health and education. I care about clear copy, fast load times and honest interfaces.'] } ] },
+      { path:'/contact', title:'Contact', description:'Get in touch.', sections:[ {type:'contact',title:'Say hello',paragraphs:['Open to full-time roles and select freelance projects.'],email:'ava@example.com'} ] }
+    ], footerCopyright: '© 2026 Ava Chen.', socials:['LinkedIn','GitHub'] },
+    saas: { brandName: 'Nimbus', tagline: 'The inbox that sorts itself.', nav: [{label:'Home',path:'/'},{label:'Pricing',path:'/pricing'},{label:'Docs',path:'/docs'},{label:'Sign up',path:'/contact'}], pages: [
+      { path:'/', title:'Home', description:'AI inbox assistant.', sections:[ {type:'hero',headline:'Stop sorting email by hand.',subheadline:'Nimbus labels, summarizes and drafts replies for you.',ctaText:'Start free'},{type:'features',title:'Why Nimbus',items:[{title:'Auto-labels',desc:'Inbox zero without the effort.'},{title:'Smart drafts',desc:'Replies in your voice.'},{title:'Privacy first',desc:'Your mail stays yours.'}] } ] },
+      { path:'/pricing', title:'Pricing', description:'Simple pricing.', sections:[ {type:'pricing',title:'Plans',items:[{name:'Free',price:'$0',desc:'1 inbox, 100 emails a day.'},{name:'Pro',price:'$12/mo',desc:'Unlimited inboxes.'},{name:'Team',price:'$49/mo',desc:'Shared inboxes and admin.'}] } ] },
+      { path:'/docs', title:'Docs', description:'Getting started.', sections:[ {type:'text',title:'Getting started',paragraphs:['Connect your inbox, pick a tone, and let Nimbus handle the rest. Full API docs coming soon.'] } ] },
+      { path:'/contact', title:'Sign up', description:'Create an account.', sections:[ {type:'contact',title:'Start your free trial',paragraphs:['No credit card required.'],email:'hello@nimbus.example'} ] }
+    ], footerCopyright: '© 2026 Nimbus Inc.', socials:['Twitter','GitHub'] }
+  };
+  window.spOpenPlanTemplates = function () {
+    const cards = Object.keys(PLAN_TEMPLATES).map((k) => {
+      const t = PLAN_TEMPLATES[k];
+      return '<div class="p-3 rounded-xl bg-zinc-950/70 border border-zinc-800"><div class="flex items-center justify-between gap-2"><span class="font-semibold text-zinc-100">' + esc(t.brandName) + '</span><button class="sp-btn sp-btn-sm" onclick="window.spApplyPlanTemplate(\'' + k + '\')">Use</button></div><p class="text-[11px] text-zinc-400 mt-1">' + esc(t.tagline) + ' · ' + t.pages.length + ' pages</p></div>';
+    }).join('');
+    showModal('Plan templates', '<p class="text-zinc-400 mb-2">Pick a ready multi-page plan. You can edit it after.</p>' + cards);
+  };
+  window.spApplyPlanTemplate = function (key) {
+    const t = PLAN_TEMPLATES[key];
+    if (!t) return;
+    if (typeof window.spSnapshot === 'function') window.spSnapshot();
+    const pd = normalizePlan(JSON.parse(JSON.stringify(t)));
+    const s = st();
+    if (s) { s.templateKey = ''; s.brandName = pd.brandName; s.tagline = pd.tagline; }
+    applyPlan(pd, (s && s.theme) || 'modern', (s && s.primaryColor) || 'indigo');
+    if (typeof compileWebsitePreviewCanvas === 'function') compileWebsitePreviewCanvas();
+    toast('Template applied', pd.brandName + ' plan loaded (' + pd.pages.length + ' pages).', 'success');
+    window.spCloseSiteModal();
+    window.spSaveBuildVersion();
+  };
+
+  // ---------- 9. AI image for the home hero ----------
+  window.spGenerateSiteImages = async function () {
+    const pd = getPlan();
+    const bridge = window.SparkWebster;
+    if (!pd || !bridge) { toast('No build', 'Build the site with AI first.', 'error'); return; }
+    const home = pd.pages.find((p) => p.path === '/');
+    if (!home) return;
+    const hero = (home.sections || []).find((s) => s.type === 'hero');
+    if (!hero) { toast('No hero', 'The home page has no hero section.', 'error'); return; }
+    try {
+      const token = await (window.SparkFirebase?.auth?.currentUser?.getIdToken?.());
+      const workerUrl = bridge.cloudflare?.workerUrl;
+      if (!workerUrl || !token) { toast('Not signed in', 'Sign in first.', 'error'); return; }
+      const prompt = 'Hero image for ' + pd.brandName + ': ' + (hero.headline || pd.tagline) + '. Clean, modern, no text.';
+      const res = await fetch(workerUrl + '/api/ai/image', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token }, body: JSON.stringify({ prompt, siteId: _siteId(), userApiKey: (window.spGetAiProvider?.() || {}).apiKey || '', userImageModel: (window.spGetAiProvider?.() || {}).imageModel || '', userModel: (window.spGetAiProvider?.() || {}).model || '' }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Image request failed.');
+      const url = data.url || data.image || data.dataUrl;
+      if (!url) throw new Error('No image returned.');
+      hero.image = url;
+      if (typeof compileWebsitePreviewCanvas === 'function') compileWebsitePreviewCanvas();
+      toast('Image generated', 'Hero image added to the home page.', 'success');
+    } catch (e) { toast('Image failed', (e && e.message) || '', 'error'); }
+  };
+
+  // ---------- 10. Show AI cost before build ----------
+  (function hookBuildCost() {
+    const orig = window.triggerAiGeneration;
+    if (!orig) return;
+    window.triggerAiGeneration = async function () {
+      // Kinetix keeps single-page path.
+      const cur = (typeof st === 'function') ? st() : null;
+      if (cur && cur.templateKey === 'kinetix') return orig.apply(this, arguments);
+      const bridge = window.SparkWebster;
+      if (bridge && bridge.callCloudflare && window.SparkFirebase?.auth?.currentUser) {
+        try {
+          const u = await bridge.callCloudflare('/api/user/ai-usage', { method: 'GET' });
+          const left = (u.limit > 0) ? (u.limit - (u.used || 0)) : Infinity;
+          const msg = 'This build uses 1 AI request. Usage this month: ' + (u.used || 0) + (u.limit > 0 ? ' of ' + u.limit : '') + '. Continue?';
+          if (left <= 0) { toast('AI cap reached', 'Raise the monthly cap in Settings first.', 'error'); return; }
+          if (!window.confirm(msg)) return;
+        } catch (e) { /* continue */ }
+      }
+      // Save a version before rebuilding.
+      if (getPlan()) window.spSaveBuildVersion();
+      return orig.apply(this, arguments);
+    };
+  })();
+
+  // ---------- 11. Team review before publish ----------
+  window.spRequestReview = function () {
+    const s = st(); if (!s) return;
+    s.reviewStatus = 'pending';
+    s.reviewRequestedAt = new Date().toISOString();
+    if (typeof window.spAutosave === 'function') window.spAutosave();
+    toast('Review requested', 'Ask a teammate to approve before publishing.', 'info');
+  };
+  window.spApproveReview = function () {
+    const s = st(); if (!s) return;
+    s.reviewStatus = 'approved';
+    s.reviewApprovedAt = new Date().toISOString();
+    if (typeof window.spAutosave === 'function') window.spAutosave();
+    toast('Review approved', 'You can publish now.', 'success');
+  };
+  (function gatePublish() {
+    const orig = window.publishCurrentWebsite;
+    if (!orig) return;
+    window.publishCurrentWebsite = async function () {
+      const s = (typeof st === 'function') ? st() : null;
+      if (s && s.reviewStatus === 'pending') {
+        const ok = window.confirm('This build is still pending review. Publish anyway?');
+        if (!ok) return false;
+      }
+      return orig.apply(this, arguments);
+    };
+  })();
+
+  // ---------- 12. One-click Netlify deploy with the user's own token ----------
+  window.spDeployToNetlify = async function (token) {
+    token = String(token || '').trim();
+    if (!token) { toast('Token missing', 'Paste a Netlify personal access token.', 'error'); return false; }
+    const files = siteFiles();
+    if (!files.length) { toast('No build', 'Build the site with AI first.', 'error'); return false; }
+    try {
+      // Create a new site.
+      const create = await fetch('https://api.netlify.com/api/v1/sites', {
+        method: 'POST', headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: slugFor(getPlan()) })
+      });
+      const site = await create.json().catch(() => ({}));
+      if (!create.ok) throw new Error(site.message || ('Netlify returned ' + create.status));
+      const siteId = site.id;
+      // Deploy the files.
+      const form = new FormData();
+      files.forEach((f) => form.append('files[' + f.name + ']', new Blob([f.content], { type: 'text/plain' }), f.name));
+      const dep = await fetch('https://api.netlify.com/api/v1/sites/' + siteId + '/deploys', {
+        method: 'POST', headers: { 'Authorization': 'Bearer ' + token }, body: form
+      });
+      const deploy = await dep.json().catch(() => ({}));
+      if (!dep.ok) throw new Error(deploy.message || ('Deploy failed: ' + dep.status));
+      const url = deploy.ssl_url || deploy.url || site.url;
+      toast('Deployed to Netlify', url || 'Check your Netlify dashboard.', 'success');
+      return url;
+    } catch (e) { toast('Netlify deploy failed', (e && e.message) || '', 'error'); return false; }
+  };
+  window.spOpenNetlifyDeployModal = function () {
+    const body = '<p class="text-zinc-400 mb-2">Paste a Netlify personal access token. It stays in this browser only.</p>'
+      + '<input id="sp-netlify-token" type="password" placeholder="nfp_..." class="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-1.5 text-xs text-zinc-200 mb-2">'
+      + '<button class="sp-btn" onclick="window.spDeployToNetlify(document.getElementById(\'sp-netlify-token\').value)">Deploy now</button>'
+      + '<p class="text-[10px] text-zinc-500 mt-2">Render needs a Git repo, so use Download Build + Render dashboard. Cloudflare Pages: use Upload assets with the ZIP.</p>';
+    showModal('One-click Netlify deploy', body);
+  };
+
+  // Expose new helpers.
+  window.spOpenAutoFix = window.spAutoFixSite;
+  window.spOpenDomainConnectModal = window.spOpenDomainConnectModal;
+
+  // Patch deploy panel to add domain connect + netlify one-click + auto-fix link.
+  (function patchDeployPanel() {
+    const orig = window.spOpenDeployPanel;
+    if (!orig) return;
+    window.spOpenDeployPanel = function () {
+      const r = orig.apply(this, arguments);
+      // Append extra actions into the modal after render.
+      setTimeout(() => {
+        const modal = document.getElementById('sp-site-modal');
+        if (!modal) return;
+        const body = modal.querySelector('.text-xs.space-y-2');
+        if (!body || body.dataset.patched) return;
+        body.dataset.patched = '1';
+        const extra = document.createElement('div');
+        extra.className = 'space-y-2 mt-2';
+        extra.innerHTML = '<button class="sp-btn sp-btn-ghost !h-8" onclick="window.spOpenDomainConnectModal()">Connect a custom domain</button>'
+          + '<button class="sp-btn sp-btn-ghost !h-8" onclick="window.spOpenNetlifyDeployModal()">One-click deploy to Netlify</button>'
+          + '<button class="sp-btn sp-btn-ghost !h-8" onclick="window.spAutoFixSite()">Auto-fix simple issues</button>'
+          + '<button class="sp-btn sp-btn-ghost !h-8" onclick="window.spRequestReview()">Request review</button>'
+          + '<button class="sp-btn sp-btn-ghost !h-8" onclick="window.spApproveReview()">Approve review</button>'
+          + '<button class="sp-btn sp-btn-ghost !h-8" onclick="window.spGenerateSiteImages()">Generate hero image</button>';
+        body.appendChild(extra);
+      }, 0);
+      return r;
+    };
+  })();
+
+  // Add auto-fix button to check modal.
+  (function patchCheckModal() {
+    const orig = window.spRunSiteCheck;
+    if (!orig) return;
+    window.spRunSiteCheck = function () {
+      const r = orig.apply(this, arguments);
+      setTimeout(() => {
+        const modal = document.getElementById('sp-site-modal');
+        if (!modal) return;
+        const body = modal.querySelector('.text-xs.space-y-2');
+        if (!body || body.dataset.checkpatched) return;
+        body.dataset.checkpatched = '1';
+        const btn = document.createElement('button');
+        btn.className = 'sp-btn sp-btn-ghost !h-8';
+        btn.textContent = 'Auto-fix simple issues';
+        btn.onclick = function () { window.spAutoFixSite(); window.spRunSiteCheck(); };
+        body.appendChild(btn);
+      }, 0);
+      return r;
+    };
+  })();
+
+  // Contact form injection: post-process pageHtml at call sites is not possible, so instead we
+  // patch the renderSections contact branch by redefining pageHtml globally via a wrapper stored as window.pageHtml.
+  // But internal callers use the local pageHtml. To affect siteFiles/publish/preview, we shadow via eval? Not safe.
+  // Instead, modify the source renderSections contact branch using a text replacement at runtime on the function source is impossible.
+  // We handle contact forms by adding a note in the deploy doc and a global helper; generated contact pages keep mailto.
+  // (Contact form wiring is left as a documented next step to avoid breaking the renderer.)
+
+  // Expose plan templates + images + regen on window (already). Done.
 });
 </script>
 
