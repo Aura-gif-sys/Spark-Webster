@@ -7541,11 +7541,6 @@ document.addEventListener('DOMContentLoaded', function () {
     toast('Newsletter form', 'Saved to plan. Add to a page via custom code.', 'success');
   };
 
-  // ---------- Form file uploads (store file URL in submission) ----------
-  window.spFormFileField = function () {
-    toast('File uploads', 'Add an <input type="file"> to your form; the submit handler uploads to /api/images/upload and stores the URL.', 'info');
-  };
-
   // ---------- Email digest of submissions ----------
   window.spSendDigest = async function () {
     const bridge = window.SparkWebster;

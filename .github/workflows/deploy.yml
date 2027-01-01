@@ -32,8 +32,8 @@ jobs:
         run: npm install -D @playwright/test
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
-      - name: Run Playwright mobile and flow tests
-        run: npx playwright test tests/mobile.spec.js tests/domain-flows.spec.js
+      - name: Run Playwright mobile, flow, and command-palette tests
+        run: npx playwright test tests/mobile.spec.js tests/domain-flows.spec.js tests/command-palette.spec.js
 
   deploy-pages:
     runs-on: ubuntu-latest
