@@ -5175,9 +5175,6 @@ a{color:inherit}
       ['Edit 404 page', () => window.spEdit404?.()],
       ['Favicon', () => window.spFavicon?.()],
       ['OG image', () => window.spOgImage?.()],
-      ['Schedule content', () => window.spScheduleContent?.()],
-      ['Chatbot widget', () => window.spChatbotWidget?.()],
-      ['Uptime history', () => window.spUptimeHistory?.()],
       ['Form conversion', () => window.spFormConversion?.()],
       ['Analytics breakdown', () => window.spAnalyticsBreakdown?.()],
       ['Publish history', () => window.spShowVersions?.()],
@@ -7450,56 +7447,6 @@ document.addEventListener('DOMContentLoaded', function () {
     compileWebsitePreviewCanvas();
     const a = document.createElement('a'); a.href = dataUrl; a.download = 'og-image.png'; a.click();
     toast('OG image generated', 'Saved to plan.', 'success');
-  };
-
-  // ---------- Scheduled content (show/hide by date) ----------
-  window.spScheduleContent = function () {
-    const pd = getPlan();
-    if (!pd) { toast('No build', 'Build first.', 'error'); return; }
-    const pagePath = prompt('Page path (e.g. /):', '/');
-    const page = pd.pages.find((p) => p.path === pagePath);
-    if (!page) { toast('Page not found', pagePath, 'error'); return; }
-    const from = prompt('Show from (ISO date, blank = always):', page.showFrom || '');
-    if (from === null) return;
-    const until = prompt('Show until (ISO date, blank = always):', page.showUntil || '');
-    if (until === null) return;
-    page.showFrom = from.trim();
-    page.showUntil = until.trim();
-    const s = st(); if (s) s.sitePlan = pd;
-    compileWebsitePreviewCanvas();
-    toast('Scheduled content', page.path, 'success');
-  };
-
-  // ---------- AI chatbot widget embed ----------
-  window.spChatbotWidget = function () {
-    const pd = getPlan();
-    if (!pd) { toast('No build', 'Build first.', 'error'); return; }
-    const workerUrl = (window.SparkWebster?.cloudflare?.workerUrl || '').replace(/\/$/, '');
-    const snippet = '<script>\n(function(){\n  const w="' + workerUrl + '";\n  const btn=document.createElement("button");btn.textContent="Chat";btn.style.cssText="position:fixed;bottom:16px;right:16px;z-index:9999;padding:10px 14px;border-radius:999px;background:#4f46e5;color:#fff;border:none;cursor:pointer";\n  document.body.appendChild(btn);\n  btn.onclick=function(){alert("Chat widget placeholder. Wire to " + w + "/api/ai/chat");};\n})();\n<\/script>';
-    const a = document.createElement('a');
-    const blob = new Blob([snippet], {type: 'text/plain'});
-    a.href = URL.createObjectURL(blob); a.download = 'chatbot-widget.html'; a.click(); URL.revokeObjectURL(a.href);
-    toast('Chatbot widget', 'Snippet downloaded. Paste into your site.', 'success');
-  };
-
-  // ---------- Uptime history (client-side) ----------
-  window.spUptimeHistory = function () {
-    const url = prompt('Site URL to check:');
-    if (!url) return;
-    const key = 'spark_uptime_' + btoa(url).slice(0, 20);
-    const list = JSON.parse(localStorage.getItem(key) || '[]');
-    const t0 = Date.now();
-    fetch(url, {method: 'HEAD', mode: 'no-cors'}).then(() => {
-      const ms = Date.now() - t0;
-      list.unshift({at: new Date().toISOString(), ok: true, ms});
-      localStorage.setItem(key, JSON.stringify(list.slice(0, 50)));
-      const rows = list.slice(0, 10).map((r) => r.at + '  ' + (r.ok ? 'OK' : 'FAIL') + '  ' + r.ms + 'ms').join('\n');
-      prompt('Uptime history (newest first)', rows, '');
-    }).catch((e) => {
-      list.unshift({at: new Date().toISOString(), ok: false, ms: 0});
-      localStorage.setItem(key, JSON.stringify(list.slice(0, 50)));
-      toast('Uptime', 'Unreachable: ' + (e && e.message), 'error');
-    });
   };
 
   // ---------- Form conversion analytics ----------

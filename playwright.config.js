@@ -1,7 +1,7 @@
 const { defineConfig } = require('@playwright/test');
 module.exports = defineConfig({
   testDir: './tests',
-  testMatch: /(mobile|domain-flows)\.spec\.js/,
+  testMatch: /(mobile|domain-flows|command-palette)\.spec\.js/,
   use: { baseURL: 'http://127.0.0.1:8000' },
   webServer: {
     command: 'python3 -m http.server 8000 --bind 0.0.0.0',
